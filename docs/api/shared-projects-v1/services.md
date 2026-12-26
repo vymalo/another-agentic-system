@@ -37,7 +37,45 @@ A service that counts calls has the writer's signature and no credential of thei
 
 ## Documents
 
-In a chat of a project, the stamp names the person whose message started the run. Only the project's own collections are read.
+One server may keep the projects' documents ([`projects.documents`](../config/people/projects.md#the-documents-of-projects)). A person adds, lists and removes them there, and the server asks `getProjectAccess` as that person. Every agent that works in a chat of the project reads them, an `only_me` chat included. No agent reads the documents of another project, or a person's own, there.
+
+```mermaid
+sequenceDiagram
+  accTitle: Who asks whom when an agent reads a project's document, and when a project is deleted
+  participant A as Agent in a chat of the project
+  participant O as Orchestrator
+  participant D as Server of documents
+  A->>O: tools/call
+  O->>O: who asked, and are they in the project now?
+  alt they are out, or the project closes
+    O-->>A: no such tool
+  else
+    O->>D: url/projects/{projectId}, with the stamp and x-edge-project
+    D->>O: getProjectAccess, as that person
+    O-->>D: personId, role
+    D-->>A: a quote
+  end
+  Note over O,D: The owner deletes the project, or their account
+  O->>D: DELETE eraseUrl/{projectId}, as svc:orchestrator
+  D-->>O: 204
+```
+
+```mermaid
+stateDiagram-v2
+  accTitle: A project goes only after its documents
+  [*] --> open
+  open --> closing: deleted: nobody gets in
+  closing --> closing: DELETE not answered with 204, the caller gets 503
+  closing --> [*]: 204, then the project goes
+```
+
+[The stamp](../thread-tools-v1/person-stamp.md) names the person whose message started the run, and the agent. The server must check:
+
+1. **`x-edge-project` is the project in the address.** The orchestrator sends it in that project's chats only, so without it a person could write the address into an agent of their own.
+2. **The person is in the project, at every call.**
+3. **An erase comes from `svc:orchestrator`** (`x-edge-kind: svc`). It answers 204 when nothing is left, also for a project it never had, and refuses a document that arrives after.
+
+What a person added stays when they leave or delete their account. Their name does not: the server knows them by their id in the project.
 
 ## Memory
 

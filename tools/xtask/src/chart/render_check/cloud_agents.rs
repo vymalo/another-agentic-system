@@ -1,7 +1,7 @@
 //! A person's own cloud agents.
 
 use super::text::{all_in, awk_out, config_of, has, lacks, plain_secret_in_config, read};
-use super::{Chart, Plan};
+use super::{Chart, Plan, Spec};
 use super::{grep, spec};
 
 pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
@@ -121,6 +121,62 @@ fn documents(plan: &mut Plan, chart: &Chart) {
         "orchestrator.toolServers.documents.url must be",
         "a document server with no address",
         on(&["--set", "orchestrator.toolServers.documents.url="]),
+    );
+    project_documents(plan, on);
+}
+
+/// The same server for the documents of shared projects (ADR 0139).
+fn project_documents<F: Fn(&[&str]) -> Spec>(plan: &mut Plan, on: F) {
+    let erase =
+        "orchestrator.projects.documentsEraseUrl=http://knowledge.documents.svc:8310/projects";
+    let projects = "orchestrator.projects.enabled=true";
+    plan.check(
+        "shared projects with no document server: the section has no key",
+        on(&["--set", projects]),
+        |out| all_in(&config_of(out, "config.yaml"), &[r"^projects: \{\}$"]),
+    );
+    let with = ["--set", projects, "--set", erase];
+    plan.require(on(&with));
+    plan.check(
+        "the document server of shared projects: its id, and where a deleted project is erased",
+        on(&with),
+        |out| {
+            all_in(
+                &config_of(out, "config.yaml"),
+                &[
+                    "^projects:$",
+                    "^    server: documents$",
+                    r#"^    eraseUrl: "http://knowledge\.documents\.svc:8310/projects"$"#,
+                ],
+            )
+        },
+    );
+    // the agents of a project read it, whether or not a cloud agent may name it
+    let alone = [
+        &with[..],
+        &["--set", "orchestrator.cloudAgents.toolServers=null"],
+    ]
+    .concat();
+    plan.require(on(&alone));
+    plan.refused_saying(
+        "documentsEraseUrl needs orchestrator.projects.enabled",
+        "documents of projects without projects",
+        on(&["--set", erase]),
+    );
+    plan.refused_saying(
+        "documentsEraseUrl needs orchestrator.toolServers.documents.enabled",
+        "documents of projects without their server",
+        spec(&with),
+    );
+    plan.refused_saying(
+        "documentsEraseUrl must be an http(s) URL",
+        "an address of the erase with a query",
+        on(&[
+            "--set",
+            projects,
+            "--set",
+            "orchestrator.projects.documentsEraseUrl=http://knowledge:8310/projects?all=1",
+        ]),
     );
 }
 

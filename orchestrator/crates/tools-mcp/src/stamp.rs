@@ -6,7 +6,7 @@
 //! that cannot be whole is [`ToolServerError::Misconfigured`], and nothing is sent.
 
 use orch_core::AccountId;
-use orch_ports::{STAMP_HEADERS, ToolServerEndpoint, ToolServerError};
+use orch_ports::{PROJECT_HEADER, STAMP_HEADERS, ToolServerEndpoint, ToolServerError};
 use reqwest::header::{HeaderName, HeaderValue};
 
 /// The `x-edge-kind` of a request this process makes: the orchestrator, for a person. It never says `phone` or
@@ -33,11 +33,12 @@ pub(crate) fn headers(
             "a server that takes the person's stamp takes no credential beside it",
         ));
     }
-    if server
-        .headers
-        .iter()
-        .any(|(name, _)| STAMP_HEADERS.iter().any(|h| name.eq_ignore_ascii_case(h)))
-    {
+    if server.headers.iter().any(|(name, _)| {
+        STAMP_HEADERS
+            .iter()
+            .chain([&PROJECT_HEADER])
+            .any(|h| name.eq_ignore_ascii_case(h))
+    }) {
         return Err(misconfigured("a header of the person's stamp is set twice"));
     }
     let (Some(acting), Some(agent)) = (&server.acting_for, &server.acting_agent) else {
@@ -52,9 +53,11 @@ pub(crate) fn headers(
         .filter(|account| !account.as_str().starts_with("svc:"))
         .ok_or_else(|| misconfigured("the thread's owner is not a subject the edge stamps"))?;
     let values = ["1", person.as_str(), person.as_str(), KIND, agent.as_str()];
+    let project = server.acting_project.map(|project| project.to_string());
     STAMP_HEADERS
         .into_iter()
         .zip(values)
+        .chain(project.as_deref().map(|id| (PROJECT_HEADER, id)))
         .map(|(name, value)| {
             let mut value = HeaderValue::from_str(value)
                 .map_err(|_| misconfigured("the stamp is not one a request can carry"))?;

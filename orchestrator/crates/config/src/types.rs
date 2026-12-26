@@ -3307,6 +3307,21 @@ pub struct Projects {
     /// `getProjectUsage` answers 404 `projects_off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gateway: Option<ProjectsGateway>,
+    /// The server that keeps the documents of projects. Absent: a project has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documents: Option<ProjectDocuments>,
+}
+
+/// Where the documents of shared projects are: one server of `toolServers`, which the agents of a project read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectDocuments {
+    /// The id of a server in `toolServers` that takes the person's stamp (`personStamp`). The agents of a project's chat
+    /// read it at its `url`, `/projects/` and the project's id.
+    pub server: String,
+    /// The `http` or `https` URL at which the same server erases a project that is deleted: `DELETE`, with a `/` and the
+    /// project's id added.
+    pub erase_url: String,
 }
 
 /// The model gateway's internal listener, which the orchestrator calls about a project's pledge and usage. Each call is

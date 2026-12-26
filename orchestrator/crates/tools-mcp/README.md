@@ -29,3 +29,7 @@ These sections of it are not on this page:
 
 - API at a glance
 - Tests
+
+## The documents of a project
+
+`HttpProjectDocuments` erases a deleted project's documents: `DELETE <eraseUrl>/<project id>`, as the orchestrator (`src/project_documents.rs`). Only a 204 counts as done. `tests/project_documents.rs` holds the request and what counts as a failure.

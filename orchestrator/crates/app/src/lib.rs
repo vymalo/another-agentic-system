@@ -102,7 +102,7 @@ pub use app::{
     notify_row_id,
 };
 pub use app::{
-    IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectThread,
+    IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectRun, ProjectThread,
     ProjectThreadPage, ProjectUsage, SeenProject,
 };
 pub use app::{

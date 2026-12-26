@@ -19,6 +19,19 @@ Turn it on once every replica runs this version, and do not go back to an older 
 
 Turning it off again keeps the rows. An account erase clears a person from them either way.
 
+## The documents of projects
+
+Off without this key, and a project then has none.
+
+| Key | Type, default |
+|---|---|
+| `projects.documents.server` | the id of a server in `toolServers` with [`personStamp`](../tools/tool-servers-person-stamp.md); required |
+| `projects.documents.eraseUrl` | an http(s) URL with no credential and no query; required. `DELETE <eraseUrl>/<project id>` erases one project |
+
+The agents of a project's chat read the server at `/projects/<project id>` under its `url`. No agent has to name it in `cloudAgents.toolServers`.
+
+Take the key out only when no project has documents. Without it a deleted project's documents stay on that server.
+
 ```yaml
 projects:
   lineAgent: finder
@@ -26,4 +39,7 @@ projects:
     url: https://gateway.internal:8443
     audience: https://gateway.internal
     caFile: gateway-ca.pem
+  documents:
+    server: documents
+    eraseUrl: http://documents.internal:8310/projects
 ```

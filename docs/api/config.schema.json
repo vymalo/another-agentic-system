@@ -2157,10 +2157,33 @@
       ],
       "type": "object"
     },
+    "ProjectDocuments": {
+      "additionalProperties": false,
+      "description": "Where the documents of shared projects are: one server of `toolServers`, which the agents of a project read.",
+      "properties": {
+        "eraseUrl": {
+          "description": "The `http` or `https` URL at which the same server erases a project that is deleted: `DELETE`, with a `/` and the project's id added.",
+          "type": "string"
+        },
+        "server": {
+          "description": "The id of a server in `toolServers` that takes the person's stamp (`personStamp`). The agents of a project's chat read it at its `url`, `/projects/` and the project's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "eraseUrl"
+      ],
+      "type": "object"
+    },
     "Projects": {
       "additionalProperties": false,
       "description": "Shared projects (ADR 0139). The section's presence is the switch.",
       "properties": {
+        "documents": {
+          "$ref": "#/$defs/ProjectDocuments",
+          "description": "The server that keeps the documents of projects. Absent: a project has none."
+        },
         "gateway": {
           "$ref": "#/$defs/ProjectsGateway",
           "description": "The model gateway, which counts a project's work for its owner. Absent, no pledge is checked before it is kept, and `getProjectUsage` answers 404 `projects_off`."

@@ -39,6 +39,13 @@
 //! person and not the agent, so it cannot see that somebody else chose the address. It is served only in the threads
 //! of the agent's own creator, under the same rule about whose words are in them.
 //!
+//! # In a chat of a shared project
+//!
+//! None of those is served there: they are one person's or one agent's own. One server may be the project's
+//! ([`RelayTools::with_project_documents`]): every agent that works in a chat of the project, whichever it is, has it at the
+//! project's address, `/projects/{id}`. It is told the project and the person who asked, read again at each request, so a
+//! person who is out of the project reads nothing more through an agent.
+//!
 //! What the upstream answers is untrusted text: it goes to the agent's model and to the step as
 //! text, and is never interpreted here. The agent gets the whole result (the client cuts it at
 //! 256 KiB, and a note says so); the step keeps what ADR 0030 allows.
@@ -64,10 +71,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::join_all;
-use orch_app::{App, AppError, ApplyOutcome, ToolBindings, ToolServerInfo};
+use orch_app::{App, AppError, ApplyOutcome, ProjectRun, ToolBindings, ToolServerInfo};
 use orch_core::{
-    Actor, AgentId, Caller, MAX_STEP_ID_BYTES, StepKind, StepOutput, StepReport, StepState,
-    ThreadId, ThreadRecord, UserId, ask_step_id,
+    Actor, AgentId, Caller, MAX_STEP_ID_BYTES, ProjectThreads, StepKind, StepOutput, StepReport,
+    StepState, ThreadId, ThreadRecord, UserId, ask_step_id,
 };
 use orch_ports::{
     IdGen, MAX_RESULT_BYTES, MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, Ports,
@@ -157,6 +164,9 @@ pub enum RelayError {
     /// A server whose endpoint is another server's (the ids differ).
     #[error("the endpoint of the server {0:?} names another id")]
     EndpointMismatch(String),
+    /// The server of projects' documents is not listed, or does not take the person's stamp.
+    #[error("the server {0:?} cannot keep the documents of projects")]
+    BadProjectServer(String),
 }
 
 /// One server: what the application tells of it, and where it is and how to get in.
@@ -206,6 +216,22 @@ impl Server {
         }
         Cow::Owned(endpoint)
     }
+
+    /// The endpoint of the project of `run`, for the person who asked.
+    fn endpoint_in(&self, ctx: &ToolCtx, run: &ProjectRun) -> ToolServerEndpoint {
+        let mut endpoint = self
+            .endpoint
+            .clone()
+            .with_acting_for(ctx.claims.thread, run.person.clone())
+            .with_acting_agent(ctx.claims.agent.clone())
+            .with_acting_project(run.project);
+        endpoint.url = format!(
+            "{}/projects/{}",
+            endpoint.url.trim_end_matches('/'),
+            run.project
+        );
+        endpoint
+    }
 }
 
 /// The provider of the relayed tools. Built by the composition root from the deployment's list;
@@ -217,6 +243,8 @@ pub struct RelayTools<P: Ports, C: ToolServerClient> {
     /// The client of the servers people named, one that judges every connection (ADR 0046,
     /// decision 5). `None`: this relay serves the deployment's servers only.
     own: Option<Arc<C>>,
+    /// The id of the server that keeps the documents of shared projects.
+    project_documents: Option<String>,
     /// How many requests to people's servers are in flight (ADR 0046, slice 5a review).
     limits: Arc<limits::Limits>,
 }
@@ -269,6 +297,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             client: Arc::new(client),
             servers: kept,
             own: None,
+            project_documents: None,
             limits: Arc::new(limits::Limits::standard()),
         })
     }
@@ -285,6 +314,20 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
     pub fn with_user_servers(mut self, client: C) -> Self {
         self.own = Some(Arc::new(client));
         self
+    }
+
+    /// The same relay that also serves the server `id` in the chats of shared projects, at each project's own address.
+    ///
+    /// # Errors
+    /// [`RelayError::BadProjectServer`] for a server that is not of this relay or does not take the person's stamp: it could
+    /// not tell who asks.
+    pub fn with_project_documents(mut self, id: &str) -> Result<Self, RelayError> {
+        let stamped = |s: &Server| s.info.id == id && s.endpoint.person_stamp;
+        if !self.servers.iter().any(stamped) {
+            return Err(RelayError::BadProjectServer(id.to_owned()));
+        }
+        self.project_documents = Some(id.to_owned());
+        Ok(self)
     }
 
     /// The same relay, with `global` requests to people's servers in flight at the most in this
@@ -311,6 +354,9 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
     /// thread, and those the calling agent has an address of its own on; each offered for that agent.
     /// Per-agent servers are left out, and logged, when the agent's own setting cannot be read.
     async fn served<'a>(&'a self, record: &ThreadRecord, ctx: &ToolCtx) -> Vec<Reached<'a>> {
+        if ProjectThreads::is_key(&record.owner) {
+            return self.served_in_project(record, ctx).await;
+        }
         let agent = &ctx.claims.agent;
         let bindings = if self.servers.iter().any(|s| s.info.per_agent) {
             self.app.tool_bindings(agent).await.unwrap_or_else(|error| {
@@ -343,6 +389,49 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 })
             })
             .collect()
+    }
+
+    /// The servers of a chat of a shared project: those attached to it that are nobody's own, and the project's documents.
+    async fn served_in_project<'a>(
+        &'a self,
+        record: &ThreadRecord,
+        ctx: &ToolCtx,
+    ) -> Vec<Reached<'a>> {
+        let run = if self.project_documents.is_some() {
+            self.project_run(record).await.unwrap_or(None)
+        } else {
+            None
+        };
+        self.servers
+            .iter()
+            .filter(|s| s.info.allows(&ctx.claims.agent))
+            .filter_map(|server| {
+                let endpoint = if server.personal() {
+                    let run = run.as_ref().filter(|_| self.is_the_projects(server))?;
+                    Cow::Owned(server.endpoint_in(ctx, run))
+                } else if record.job.tools.contains(&server.info.id) {
+                    server.endpoint_for(ctx, None)
+                } else {
+                    return None;
+                };
+                Some(Reached { server, endpoint })
+            })
+            .collect()
+    }
+
+    fn is_the_projects(&self, server: &Server) -> bool {
+        self.project_documents.as_ref() == Some(&server.info.id)
+    }
+
+    /// For whom the agent works in a chat of a project; the outer `None`, logged, when the store cannot say.
+    async fn project_run(&self, record: &ThreadRecord) -> Option<Option<ProjectRun>> {
+        self.app.project_run(record).await.map_or_else(
+            |error| {
+                tracing::warn!(thread = %record.id, %error, "who asked in the project's chat could not be read; its documents are left out");
+                None
+            },
+            Some,
+        )
     }
 
     /// Whether nobody but its owner has written in the thread, so that a [personal](Server::personal) server may be
@@ -938,6 +1027,9 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         {
             return None;
         }
+        if ProjectThreads::is_key(&ctx.owner) && server.personal() {
+            return self.call_in_project(ctx, server, tool, args).await;
+        }
         let binding = if server.info.per_agent {
             match self.app.tool_bindings(&ctx.claims.agent).await {
                 // nobody said what this agent reads there: the name is not on its endpoint
@@ -987,6 +1079,29 @@ enum Live {
 }
 
 impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
+    /// The call of `tool` on a server that is somebody's own, from a chat of a shared project: only the project's is there.
+    async fn call_in_project(
+        &self,
+        ctx: &ToolCtx,
+        server: &Server,
+        tool: &str,
+        args: JsonObject,
+    ) -> Option<Result<CallToolResult, ErrorData>> {
+        if !self.is_the_projects(server) {
+            return None;
+        }
+        let record = match self.live_thread(ctx, |_| true).await {
+            Live::Ours(record) => record,
+            Live::NotOurs => return None,
+            Live::Answer(result) => return Some(Ok(result)),
+        };
+        let Some(run) = self.project_run(&record).await else {
+            return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE)));
+        };
+        let endpoint = server.endpoint_in(ctx, &run?);
+        Some(Ok(self.relay(ctx, server, &endpoint, tool, args).await))
+    }
+
     /// The thread of a call to a server, and whether the call may be made: the thread
     /// exists, the server is **still on it** (`offered`), the task is the token's and has not ended, and an
     /// asked agent's ask is still running.

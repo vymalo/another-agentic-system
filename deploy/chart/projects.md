@@ -11,6 +11,10 @@ Turn it on only when every replica runs an image that knows the key. An older im
 | `tokenProperty` | `server.internal.projectReader`, a file. At least 32 bytes, not another caller's |
 | `namespace`, `matchLabels` | The NetworkPolicy's rule for the internal port. An empty selector stops the render |
 
+`orchestrator.projects.lineAgent` names the agent of every person's [line](../../docs/api/shared-projects-v1/line.md), which every person must be allowed to use. Empty by default: the agent a person's chats start with.
+
+`orchestrator.projects.documentsEraseUrl` gives projects [documents](../../docs/api/config/people/projects.md#the-documents-of-projects), on the server of `orchestrator.toolServers.documents`. Empty by default. That server's NetworkPolicy must admit the orchestrator.
+
 `projectReader` needs `orchestrator.internal.enabled`, `orchestrator.projects.enabled` and `auth.userClaim: sub`.
 
 Add the property to the AWS secret first. An ExternalSecret that asks for a missing property stops the whole Secret from syncing.
