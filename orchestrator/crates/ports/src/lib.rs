@@ -106,6 +106,7 @@ mod person_files;
 mod person_roles;
 mod platform_credentials;
 mod profiles;
+mod project_documents;
 mod project_payer;
 mod project_store;
 mod prompts;
@@ -261,6 +262,7 @@ pub use profiles::{
     Assignment, MAX_LISTED_ASSIGNMENTS, MAX_PROFILE_NAME_CHARS, NewAssignment, ProfileAssignments,
     ProfileError,
 };
+pub use project_documents::ProjectDocuments;
 pub use project_payer::{PersonSpend, ProjectPayer, ProjectPayerError, SpendQuery};
 pub use project_store::{ProjectChange, ProjectStore};
 pub use prompts::{
@@ -315,8 +317,9 @@ pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{
     ActingFor, MAX_REMOTE_MESSAGE_BYTES, MAX_RESULT_BYTES, MAX_USER_SERVER_TOOLS,
     MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, MIN_SCRUBBABLE_SECRET_BYTES,
-    RESERVED_HEADERS, STAMP_HEADERS, ToolCall, ToolCallOutput, ToolDef, ToolProtocol, ToolSecret,
-    ToolServerClient, ToolServerEndpoint, ToolServerError, ToolSigning, is_reserved_header,
+    PROJECT_HEADER, RESERVED_HEADERS, STAMP_HEADERS, ToolCall, ToolCallOutput, ToolDef,
+    ToolProtocol, ToolSecret, ToolServerClient, ToolServerEndpoint, ToolServerError, ToolSigning,
+    is_reserved_header,
 };
 pub use usage_ledger::{UsageBackfill, UsageLedger};
 pub use user_tools::{

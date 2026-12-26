@@ -20,7 +20,7 @@ use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
-use orch_core::{AgentId, BoxError, Classify, ErrorClass, ThreadId, UserId};
+use orch_core::{AgentId, BoxError, Classify, ErrorClass, ProjectId, ThreadId, UserId};
 
 use crate::EgressRefusal;
 use serde_json::{Map, Value};
@@ -147,6 +147,9 @@ pub struct ToolServerEndpoint {
     pub person_stamp: bool,
     /// The agent whose call it is, for a server that takes the stamp. Set by the relay, as `acting_for` is.
     pub acting_agent: Option<AgentId>,
+    /// The shared project in whose chat the call is made, for a server that takes the stamp: it reads that project's own and
+    /// nothing of the person's. Set by the relay, as `acting_for` is.
+    pub acting_project: Option<ProjectId>,
 }
 
 /// The headers of the person's stamp on a request to a tool server, all of them on every request
@@ -159,6 +162,10 @@ pub const STAMP_HEADERS: [&str; 5] = [
     "x-edge-kind",
     "x-edge-agent",
 ];
+
+/// The one header more of a stamp in a chat of a shared project: the project's id. No other request has it, so an address of a
+/// project that somebody wrote into their own agent opens nothing.
+pub const PROJECT_HEADER: &str = "x-edge-project";
 
 /// The MCP revision a tool server speaks: how the orchestrator opens a session with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -231,6 +238,7 @@ impl ToolServerEndpoint {
             acting_for: None,
             person_stamp: false,
             acting_agent: None,
+            acting_project: None,
         }
     }
 
@@ -267,6 +275,13 @@ impl ToolServerEndpoint {
     #[must_use]
     pub fn with_acting_agent(mut self, agent: AgentId) -> Self {
         self.acting_agent = Some(agent);
+        self
+    }
+
+    /// The same endpoint, for a call in a chat of `project`. Only a server that takes the stamp is told.
+    #[must_use]
+    pub fn with_acting_project(mut self, project: ProjectId) -> Self {
+        self.acting_project = Some(project);
         self
     }
 
@@ -312,6 +327,7 @@ impl fmt::Debug for ToolServerEndpoint {
             .field("acting_for", &self.acting_for)
             .field("person_stamp", &self.person_stamp)
             .field("acting_agent", &self.acting_agent)
+            .field("acting_project", &self.acting_project)
             .finish()
     }
 }
