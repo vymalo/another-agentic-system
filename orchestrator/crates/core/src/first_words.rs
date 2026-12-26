@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn the_place_suggested_for_a_message_has_plain_words_too() {
-        let places = crate::settle("**Three days**\n- eat", &[], &[]);
+        let places = crate::settle("**Three days**\n- eat", &[], &[], &[]);
         assert_eq!(places[0].title, "Three days");
     }
 
