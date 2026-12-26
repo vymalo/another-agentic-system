@@ -19,8 +19,8 @@ impl<P: Ports> App<P> {
     /// Whose message the agent answers in the thread `id`, kept under a project's key `owner`, and what the assertion says of
     /// the project. `None` when nobody can be named: the project or the thread is gone, or the person is out.
     ///
-    /// A run has the project's memory when a team works in the chat or the owner switched it on for every chat, and
-    /// never the person's own. It adds to it only where everybody reads what it learns from.
+    /// A run has the project's memory when a team works in the chat, when somebody named one of the project's agents for it, or
+    /// when the owner switched it on for every chat, and never the person's own. It adds to it only where everybody reads what it learns from.
     pub(super) async fn project_asker(
         &self,
         id: ThreadId,
@@ -47,7 +47,12 @@ impl<P: Ports> App<P> {
         let Some((person, user)) = person.and_then(|p| Some((p, p.user.clone()?))) else {
             return Ok(None);
         };
-        let remembers = project.chat_memory || self.is_team_thread(thread.id).await?;
+        let named = thread
+            .job
+            .project
+            .as_ref()
+            .is_some_and(|chat| chat.with.is_some());
+        let remembers = named || project.chat_memory || self.is_team_thread(thread.id).await?;
         let memory = remembers.then(|| match threads.readers() {
             ProjectReaders::Everyone if project.learning => ProjectMemory::Write,
             ProjectReaders::Everyone | ProjectReaders::OnlyMe => ProjectMemory::Read,

@@ -8,13 +8,14 @@ mod support;
 use std::time::Duration;
 
 use orch_app::{
-    AgentScope, AppConfig, CloudAgentService, CloudAgentSettings, Policy, Projects, RoleGrant,
-    ToolServerInfo,
+    AgentScope, AppConfig, CloudAgentService, CloudAgentSettings, KombiSharing, Policy, Projects,
+    RoleGrant, ToolServerInfo,
 };
 use orch_core::{
     AgentId, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, Input, KeptPledge,
-    NewProject, Origin, Project, ProjectFate, ProjectId, ProjectPerson, ProjectPersonId,
-    ProjectReaders, ProjectRole, SkillLimits, ThreadId, ThreadState, UserId,
+    NewProject, Origin, Project, ProjectAgent, ProjectAgentKind, ProjectFate, ProjectId,
+    ProjectPerson, ProjectPersonId, ProjectReaders, ProjectRole, SkillLimits, ThreadId,
+    ThreadState, UserId,
 };
 use orch_ports::memory::{FixedTier, MemoryCloudAgentStore, MemoryCloudAgents, MemoryProjectStore};
 use orch_ports::{CloudAgentStore, Principal, ProjectStore, Role, ToolServerEndpoint};
@@ -39,8 +40,9 @@ struct Rig {
     documents: FakeToolServer,
 }
 
-/// Ann's project with Ben, a member. `KOMBI` reads documents of its maker's own (`mine`), and `OTHER_KOMBI` names the
-/// address of the project, which is no address of a Kombi's own. The project's chats start on `agent`.
+/// Ann's project with Ben, a member. `ANNS_KOMBI` reads documents of its maker's own (`mine`), and `OTHER_KOMBI` names the
+/// address of the project, which is no address of a Kombi's own. Ann added `ANNS_KOMBI` to the project. `agent` is the one the role
+/// may use, so a chat that names nobody starts on it.
 async fn rig(for_projects: bool, agent: &str) -> Rig {
     let id = PROJECT.to_string();
     let documents = FakeToolServer::spawn(
@@ -78,11 +80,17 @@ async fn rig(for_projects: bool, agent: &str) -> Rig {
         left_at: None,
         pledge: None,
     });
+    project.agents.push(ProjectAgent {
+        id: ANNS_KOMBI.to_owned(),
+        kind: ProjectAgentKind::Agent,
+        added_by: person(1),
+        added_at: now(),
+    });
     projects.create(&project).await.unwrap();
 
     let rows = MemoryCloudAgentStore::new();
     for (kombi, address) in [
-        (KOMBI, "mine".to_owned()),
+        (ANNS_KOMBI, "mine".to_owned()),
         (OTHER_KOMBI, format!("projects/{id}")),
     ] {
         let form = CloudAgentForm {
@@ -124,11 +132,12 @@ async fn rig(for_projects: bool, agent: &str) -> Rig {
         policy,
         tool_servers: vec![info],
         cloud_agents: Some(CloudAgentService::new(
-            rows,
+            rows.clone(),
             MemoryCloudAgents::new(),
             FixedTier(None),
             CloudAgentSettings::new(offer, None),
         )),
+        kombi_sharing: Some(KombiSharing::new(rows.clone())),
         projects: Some(Projects::new(projects.clone())),
         ..AppConfig::default()
     };
@@ -171,12 +180,13 @@ fn says(who: &str, text: &str) -> Input {
 }
 
 impl Rig {
-    /// A chat of the project in which `who` asked and the agent works.
-    async fn chat(&self, who: &str, readers: ProjectReaders) -> ThreadId {
+    /// A chat of the project with `agent`, in which `who` asked and it works.
+    async fn chat(&self, who: &str, readers: ProjectReaders, agent: &str) -> ThreadId {
+        let named = (agent == ANNS_KOMBI).then_some((ProjectAgentKind::Agent, agent));
         let who = Principal::of(UserId::new(who));
         let app = &self.h.app;
         let chat = app
-            .create_project_thread(&who, &PROJECT.to_string(), readers, None)
+            .create_project_thread(&who, &PROJECT.to_string(), readers, None, named)
             .await
             .unwrap()
             .record
@@ -221,15 +231,15 @@ impl Rig {
 
 #[tokio::test]
 async fn every_agent_of_a_projects_chat_reads_the_project_for_the_person_who_asked() {
-    // whatever an agent reads elsewhere, here it is the project's: `KOMBI` has an address of its own
-    for agent in ["plain", KOMBI] {
+    // whatever an agent reads elsewhere, here it is the project's: `ANNS_KOMBI` has an address of its own
+    for agent in ["plain", ANNS_KOMBI] {
         let r = rig(true, agent).await;
         for (who, readers) in [
             (ANN, ProjectReaders::Everyone),
             (BEN, ProjectReaders::Everyone),
             (BEN, ProjectReaders::OnlyMe),
         ] {
-            let chat = r.chat(who, readers).await;
+            let chat = r.chat(who, readers, agent).await;
             let before = r.documents.seen().len();
             assert_eq!(r.reads(chat, agent).await, (true, true), "{who} {agent}");
             let seen = r.documents.seen().split_off(before);
@@ -248,7 +258,7 @@ async fn every_agent_of_a_projects_chat_reads_the_project_for_the_person_who_ask
 #[tokio::test]
 async fn nothing_is_asked_for_a_person_who_is_out_or_a_project_that_closes() {
     let r = rig(true, "plain").await;
-    let chat = r.chat(BEN, ProjectReaders::Everyone).await;
+    let chat = r.chat(BEN, ProjectReaders::Everyone, "plain").await;
     assert_eq!(r.reads(chat, "plain").await, (true, true));
     let asked = r.asked();
     r.change(|p| p.people[1].left_at = Some(now())).await;
@@ -294,9 +304,9 @@ async fn outside_its_chats_nobody_is_told_of_the_project() {
 
 #[tokio::test]
 async fn a_projects_chat_has_no_server_of_a_persons_own_unless_the_deployment_names_it() {
-    for agent in ["plain", KOMBI] {
+    for agent in ["plain", ANNS_KOMBI] {
         let r = rig(false, agent).await;
-        let chat = r.chat(ANN, ProjectReaders::Everyone).await;
+        let chat = r.chat(ANN, ProjectReaders::Everyone, agent).await;
         assert_eq!(r.reads(chat, agent).await, (false, false), "{agent}");
         assert_eq!(r.asked(), 0);
     }
@@ -305,7 +315,7 @@ async fn a_projects_chat_has_no_server_of_a_persons_own_unless_the_deployment_na
 #[tokio::test]
 async fn a_helper_session_works_for_the_person_who_asked_in_its_chat() {
     let r = rig(true, "plain").await;
-    let chat = r.chat(BEN, ProjectReaders::Everyone).await;
+    let chat = r.chat(BEN, ProjectReaders::Everyone, "plain").await;
     let app = &r.h.app;
     let parent = app.thread_for_tools(chat).await.unwrap().unwrap();
     let run = app.project_run(&parent).await.unwrap().unwrap();

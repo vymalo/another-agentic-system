@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 use crate::{
     AccessTier, EdgeClient, LocaleHint, Mention, MessagePart, ModelPick, NetworkPin, Origin,
-    ProjectId, ProjectPersonId, SandboxCaps, SignedPrompt, TokenCap, Unproven, UserId,
+    ProjectAgentKind, ProjectId, ProjectPersonId, SandboxCaps, SignedPrompt, TokenCap, Unproven,
+    UserId,
 };
 
 /// The most messages that wait in one chat.
@@ -138,6 +139,16 @@ impl ProjectThreads {
     }
 }
 
+/// The agent or the team of the project that a person named when they started a chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectChatWith {
+    /// Whether it is an agent or a team.
+    pub kind: ProjectAgentKind,
+    /// Its id in the project ([`ProjectAgent::id`](crate::ProjectAgent::id)).
+    pub id: String,
+}
+
 /// What the job of a project's chat keeps about its people. It belongs to the conversation: a new job keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -146,6 +157,9 @@ pub struct ProjectChat {
     pub started_by: ProjectPersonId,
     /// Whose message the agent answers, or answered last.
     pub asker: ProjectPersonId,
+    /// Whom of the project's own agents and teams the chat is with. `None`: nobody was named, and the chat is a normal one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<ProjectChatWith>,
     /// What the others sent meanwhile, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<WaitingMessage>,
@@ -166,6 +180,7 @@ impl ProjectChat {
         ProjectChat {
             started_by: person,
             asker: person,
+            with: None,
             waiting: Vec::new(),
             erased: 0,
         }

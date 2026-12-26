@@ -1266,12 +1266,8 @@ impl Projector {
             .clone()
             .unwrap_or_else(|| format!("run-{}", ev.seq));
         self.open_run(run_id.clone(), true, out);
-        // A person's message ends a hand-off that waited (ADR 0074 decision 4): its card says so.
-        if let Some(open) = self.handoff.take() {
-            out.push(Self::handoff_card(&open, "superseded", None, None, ev).into());
-        }
-        if let Some(open) = self.checkpoint.take() {
-            out.push(Self::checkpoint_card(&open, "superseded", None, ev).into());
+        if !waits {
+            self.on_floor_taken(ev, out);
         }
         self.message_ids.insert(message_id.clone());
         // The log's `user_message` says which run the message opened and what words it carried
@@ -1306,6 +1302,16 @@ impl Projector {
         }
     }
 
+    /// A person's message ends a hand-off or a checkpoint that waited (ADR 0074 decision 4): its card says so.
+    fn on_floor_taken(&mut self, ev: &Event, out: &mut Vec<agui::Event>) {
+        if let Some(open) = self.handoff.take() {
+            out.push(Self::handoff_card(&open, "superseded", None, None, ev).into());
+        }
+        if let Some(open) = self.checkpoint.take() {
+            out.push(Self::checkpoint_card(&open, "superseded", None, ev).into());
+        }
+    }
+
     /// What became of a message that waited (ADR 0139). One that starts opens the run of its writer.
     fn on_message_waited(&mut self, ev: &Event, d: &MessageWaitedData, out: &mut Vec<agui::Event>) {
         if d.outcome == WaitingOutcome::Started {
@@ -1316,6 +1322,9 @@ impl Projector {
             }
         }
         let opened = self.ensure_run(ev, out);
+        if d.outcome == WaitingOutcome::Started {
+            self.on_floor_taken(ev, out);
+        }
         let value = json!({
             "messageId": d.message_id,
             "person": d.person.to_string(),

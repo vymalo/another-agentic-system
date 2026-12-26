@@ -9,7 +9,9 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use orch_core::{AgentId, CloudAgentId, CloudAgentRole, UserId, report};
+use orch_core::{
+    AgentId, CloudAgentId, CloudAgentRole, ProjectThreads, ThreadRecord, UserId, report,
+};
 use orch_ports::{
     AgentAudience, AgentListing, AgentRegistry, Clock, CloudAgentInvitation,
     CloudAgentInvitationId, IdGen, Ports, Principal, RegistryEntry,
@@ -176,22 +178,30 @@ impl<P: Ports> App<P> {
         Ok(sharing)
     }
 
-    /// `person` may still use the agent `agent`, asked just before something is sent to it: a member whose
-    /// invitation is revoked may have a message, a turn of a team or an ask that waits. Reads the registry only
-    /// for the id of a cloud agent.
+    /// The person of `thread` may still use the agent `agent`, asked just before something is sent to it: a member whose
+    /// invitation is revoked may have a message, a turn of a team or an ask that waits. In a chat of a shared
+    /// project the project must have the agent now, its maker's own chat there included (ADR 0139). Reads the
+    /// registry only for the id of a cloud agent.
     ///
     /// # Errors
     /// [`CloudAgentRefusal::NotFound`] when they may not; what [`App::resolve_agent`] fails with.
     pub(crate) async fn check_still_invited(
         &self,
-        person: &UserId,
+        thread: &ThreadRecord,
         agent: &AgentId,
     ) -> Result<(), AppError> {
-        if CloudAgentId::parse(self.canonical_agent(agent).as_str()).is_err() {
+        let Ok(id) = CloudAgentId::parse(self.canonical_agent(agent).as_str()) else {
             return Ok(());
+        };
+        if ProjectThreads::is_key(&thread.owner) {
+            return if self.is_lent(thread, &id).await? {
+                Ok(())
+            } else {
+                Err(CloudAgentRefusal::NotFound.into())
+            };
         }
         match self.resolve_agent(agent).await? {
-            Some(entry) if entry.audience.shuts_out(person) => {
+            Some(entry) if entry.audience.shuts_out(&thread.owner) => {
                 Err(CloudAgentRefusal::NotFound.into())
             }
             Some(_) | None => Ok(()),

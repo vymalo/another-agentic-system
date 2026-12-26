@@ -59,8 +59,7 @@ stateDiagram-v2
 
 ## What a chat does not have
 
-- `createProjectThread` takes no `agentId` or `teamId` yet: 404 `project_agent_not_found`. Every chat is with the deployment's default agent.
-- Tool servers, comments, forks, share links, teams, schedules, deleting one chat and notifications answer as for a thread that is not the caller's.
+- Tool servers, comments, forks, share links, changing a team, schedules, deleting one chat and notifications answer as for a thread that is not the caller's.
 - `POST /api/threads/{threadId}/attachments` is 404. Send files with [`/api/files`](../files.md).
 - The files people send belong to the chat. Every reader opens them, and nobody deletes one alone.
 
@@ -76,4 +75,11 @@ When their account is erased, those chats go. In the shared ones each of their m
 
 ## Agents and teams
 
-`addProjectAgent` lets the project's people use an agent or a team in its chats. They never see its instructions, its model or its tool servers. An agent that acts with its maker's own accounts is refused.
+`addProjectAgent` lets the project's people use one of the caller's own [cloud agents](../shared-cloud-agents-v1.md) or [teams](../teams-v1.md) in its chats. `createProjectThread` names it with `agentId` or `teamId`. A chat that names neither is with the deployment's default agent.
+
+- It stays its maker's. A change the maker makes counts in the project too. A chat with a team keeps the team it started with.
+- The project's people read its title and description. Of a team they read each member's name, agent and role. They never see instructions, a model, a tool server or a charter.
+- 409 `project_agent_not_shareable`: the agent acts with its maker's own accounts or model key, or the team has another person's agent in it.
+- It leaves the project when somebody removes it and when its maker leaves. What it works on stops, and a new message to its chat is 404 `project_agent_not_found`, for its maker too. The chat can still be read.
+- In a chat with a team, only the person who asked answers a hand-off or a checkpoint. While the project is paused, a hand-off can only be stopped.
+- An agent in a project's chat has none of the tool servers its maker gave it.

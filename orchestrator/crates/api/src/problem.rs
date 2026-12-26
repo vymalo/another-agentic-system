@@ -340,9 +340,11 @@ fn project_problem(refusal: orch_core::ProjectRefusal) -> Problem {
         R::PledgeNeeded
         | R::Limit
         | R::PeopleLimit
+        | R::AgentLimit
+        | R::AgentNotShareable
+        | R::ProposalClosed
         | R::StaleRevision
-        | R::Busy
-        | R::ProposalClosed => StatusCode::CONFLICT,
+        | R::Busy => StatusCode::CONFLICT,
         R::Invalid(_) | R::BadStatement => StatusCode::UNPROCESSABLE_ENTITY,
         R::PayerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         // a refusal added later is a bug until it is mapped

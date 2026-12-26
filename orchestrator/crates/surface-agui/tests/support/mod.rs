@@ -2,6 +2,8 @@
 //! surface and the chat API mounted (the default `ORCH_SURFACES`).
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+pub mod class;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -310,6 +312,8 @@ pub struct Harness {
     pub registry: MemoryRegistry,
     /// The shared projects (ADR 0139).
     pub projects: orch_ports::memory::MemoryProjectStore,
+    /// The rows of people's cloud agents. A test lists the agent in `registry` too.
+    pub cloud_agents: orch_ports::memory::MemoryCloudAgentStore,
     /// Their documents.
     pub project_documents: orch_ports::memory::MemoryProjectDocuments,
     pub app: Arc<App<Ports>>,
@@ -539,6 +543,7 @@ impl Harness {
         }
         let registry = MemoryRegistry::new();
         let projects = orch_ports::memory::MemoryProjectStore::new();
+        let cloud_agents = orch_ports::memory::MemoryCloudAgentStore::new();
         let project_documents = orch_ports::memory::MemoryProjectDocuments::new();
         let app = Arc::new(
             App::new(
@@ -566,6 +571,7 @@ impl Harness {
                     account_erase: Some(
                         orch_app::AccountEraseSettings::new(30, "", &[7; 32]).unwrap(),
                     ),
+                    kombi_sharing: Some(orch_app::KombiSharing::new(cloud_agents.clone())),
                     projects: Some(
                         orch_app::Projects::new(projects.clone())
                             .with_documents(project_documents.clone()),
@@ -613,6 +619,7 @@ impl Harness {
             store,
             registry,
             projects,
+            cloud_agents,
             project_documents,
             app,
             server,

@@ -67,11 +67,8 @@ impl<P: Ports> App<P> {
         decision: CheckpointDecision,
     ) -> Result<CheckpointAnswered, AppError> {
         for _ in 0..super::handoffs::ATTEMPTS {
-            let record = self.writable_thread(&self.access(who), thread).await?;
-            // `for_writing` is the owner's scope; this says it again where the rule is stated.
-            if &record.owner != who.user() {
-                return Err(AppError::NotFound);
-            }
+            // it gives the floor back and starts nothing, so a paused project takes it too
+            let (record, user) = self.answerable(who, thread, false).await?;
             // The version is read before the log: the write below holds only if nobody committed
             // since, so a message of the person that raced this answer is never missed.
             let seen = record.version;
@@ -87,10 +84,7 @@ impl<P: Ports> App<P> {
             let events = ledger
                 .decide_checkpoint(checkpoint, decision)
                 .map_err(refused)?;
-            let input = Input::TeamDecided {
-                user: who.user().clone(),
-                events,
-            };
+            let input = Input::TeamDecided { user, events };
             let key = format!("checkpoint-decided:{checkpoint}");
             match self.apply_unmoved(thread, seen, input, key, None).await? {
                 None => continue,

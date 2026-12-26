@@ -39,7 +39,8 @@ use super::{
     Pending, TeamCommand, TeamEvent, TeamLedger, TeamRefusal, TeamState, TurnOutcome, cut_bytes,
     cut_reason, trailing_checkpoint, turn_handoff,
 };
-use crate::event::{Actor, Event, EventBody};
+use crate::event::{Actor, Delivery, Event, EventBody};
+use crate::project_chat::WaitingOutcome;
 use crate::prompt::is_bidi;
 use crate::redact::redact_text;
 use crate::step::{MAX_STEP_DETAIL_CHARS, cut_chars};
@@ -148,6 +149,16 @@ pub enum TurnRefusal {
     NotRunning,
 }
 
+/// Whether `body` is a person's words to the team, which take the floor (decision 4). In a chat of a shared project a
+/// message that waits is none until its turn (ADR 0139).
+pub(super) fn speaks(body: &EventBody) -> bool {
+    match body {
+        EventBody::UserMessage(said) => said.delivery != Some(Delivery::Wait),
+        EventBody::MessageWaited(waited) => waited.outcome == WaitingOutcome::Started,
+        _ => false,
+    }
+}
+
 impl TeamLedger {
     /// A person spoke: the count starts again and nothing waits (ADR 0074 decision 4). The log
     /// says it as a `user_message`, which [`TeamLedger::replay_for_writing`] folds with this.
@@ -165,7 +176,7 @@ impl TeamLedger {
 
     /// Rebuilds the ledger a writer needs from a thread's log: the settings `team_formed` carries
     /// (`maxHandoffs`, `handoffApproval`; the defaults when it does not), every team event in order,
-    /// and each `user_message` as [`TeamLedger::person_spoke`]. `expiry_seconds` is the deployment's
+    /// and each message of a person at its turn as [`TeamLedger::person_spoke`]. `expiry_seconds` is the deployment's
     /// approval expiry. Events before `team_formed` are skipped.
     ///
     /// A person's own fan-out is not in the log, so a replay does not know it: see the ADR's note.
@@ -184,7 +195,7 @@ impl TeamLedger {
                             .with_checkpoints(d.checkpoints.clone().unwrap_or_default()),
                     );
                 }
-                (EventBody::UserMessage(_), Some(ledger)) => ledger.person_spoke(),
+                (body, Some(ledger)) if speaks(body) => ledger.person_spoke(),
                 (body, Some(ledger)) => {
                     if let Some(team) = TeamEvent::from_body(body) {
                         ledger.apply(team);

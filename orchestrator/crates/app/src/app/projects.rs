@@ -134,7 +134,7 @@ fn code_digest(code: &str) -> Result<orch_ports::KeyDigest, AppError> {
 }
 
 /// A change that keeps the project.
-fn keep(
+pub(super) fn keep(
     change: impl FnOnce(&mut Project) -> Result<(), ProjectRefusal> + Send + 'static,
 ) -> ProjectChange {
     Box::new(move |project| change(project).map(|()| ProjectFate::Keep))
@@ -410,6 +410,8 @@ impl<P: Ports> App<P> {
                 }
             }
         }
+        // the agents and teams they added left with them
+        self.stop_what_is_not_lent(&project).await;
         tracing::info!(project = %id, person = %person, left = me == person, "a person is out of a shared project");
         Ok(())
     }
@@ -823,6 +825,7 @@ impl<P: Ports> App<P> {
             project
         };
         self.sweep_project_person(&project, person).await?;
+        self.stop_what_is_not_lent(&project).await;
         self.erase_words_of(&project, person).await?;
         Ok(None)
     }

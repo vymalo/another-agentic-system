@@ -5,7 +5,8 @@
 //! **The thread's owner**, and nobody else: the thread is read for writing (`thread.write` over a
 //! thread that is the person's own, ADR 0039), so another person's thread, a shared reader's
 //! included, is a 404 and not a 403. A hand-off is the owner's to approve because it spends their
-//! tokens and their access tier.
+//! tokens and their access tier. In a chat of a shared project it is **the person whose question the team answers**
+//! (ADR 0139): 403 for the others, and 409 while the project is paused, unless the answer is to stop.
 //!
 //! # The order of the checks
 //!
@@ -79,13 +80,10 @@ impl<P: Ports> App<P> {
     ) -> Result<HandoffAnswered, AppError> {
         let access = self.access(who);
         for _ in 0..ATTEMPTS {
-            let record = self.writable_thread(&access, thread).await?;
-            // `for_writing` is the owner's scope; this says it again where the rule is stated.
-            if &record.owner != who.user() {
-                return Err(AppError::NotFound);
-            }
             // what sends the hand-off on starts an agent's work; a blocked person may still stop it
-            if !matches!(decision, HandoffDecision::Stop) {
+            let goes_on = !matches!(decision, HandoffDecision::Stop);
+            let (record, user) = self.answerable(who, thread, goes_on).await?;
+            if goes_on {
                 self.check_block(&access, who).await?;
             }
             // The version is read before the log: the write below holds only if nobody committed
@@ -118,7 +116,7 @@ impl<P: Ports> App<P> {
                 .iter()
                 .any(|e| matches!(e, TeamEvent::Capped { .. }));
             let input = Input::TeamDecided {
-                user: who.user().clone(),
+                user,
                 events: written,
             };
             let key = format!("handoff-decided:{proposal}");
@@ -255,7 +253,8 @@ impl<P: Ports> App<P> {
 
     /// The events of `thread`'s log a team is folded from, in order of `seq`: one indexed read of
     /// each of the ten team kinds, and of `user_message` when `with_messages` (the person's
-    /// message starts the count again, so the writer reads it).
+    /// message starts the count again, so the writer reads it), with `message_waited` where there are
+    /// shared projects: a message that waits in a chat there is the person's at its turn.
     pub(super) async fn team_log(
         &self,
         thread: ThreadId,
@@ -264,7 +263,8 @@ impl<P: Ports> App<P> {
         let store = self.ports.store();
         let mut found: Vec<orch_core::Event> = Vec::new();
         let messages = with_messages.then_some(EventKind::UserMessage);
-        for kind in TEAM_KINDS.into_iter().chain(messages) {
+        let waited = (with_messages && self.has_projects()).then_some(EventKind::MessageWaited);
+        for kind in TEAM_KINDS.into_iter().chain(messages).chain(waited) {
             let mut after = 0;
             loop {
                 let page = store.list_events_of_kind(thread, kind, after, PAGE).await?;

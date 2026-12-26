@@ -11,7 +11,7 @@ fn a_proposal_is_one_event_in_every_state_and_moves_nothing() {
     let proposal = ProjectProposal {
         id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
         text: "words".into(),
-        places: settle("words", &[], &[]),
+        places: settle("words", &[], &[], &[]),
         state: ProposalState::Open,
         sent_to: None,
     };

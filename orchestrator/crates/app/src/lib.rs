@@ -102,8 +102,8 @@ pub use app::{
     notify_row_id,
 };
 pub use app::{
-    IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectRun, ProjectThread,
-    ProjectThreadPage, ProjectUsage, SeenProject,
+    IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectAgentView, ProjectRun,
+    ProjectThread, ProjectThreadPage, ProjectUsage, SeenProject,
 };
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,

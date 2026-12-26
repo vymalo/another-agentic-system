@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use orch_core::{
-    KeptPledge, NewProject, Project, ProjectFate, ProjectId, ProjectInvitation,
+    KeptPledge, NewProject, Project, ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation,
     ProjectInvitationId, ProjectPersonId, ProjectRefusal, ProjectRole, Timestamp, UserId,
 };
 use uuid::Uuid;
@@ -110,6 +110,8 @@ pub async fn a_project_reads_back_whole<S: ProjectStore>(s: S) {
                 p.offer(&ana, ProjectPersonId(Uuid::from_u128(2)))?;
                 p.invite(&ana, invitation(2))?;
                 p.put_pledge(&ana, pledge(2))?;
+                p.add_agent(&ana, ProjectAgentKind::Team, "t-1", at(7))?;
+                p.add_agent(&user("mia"), ProjectAgentKind::Agent, "k-1", at(8))?;
                 Ok(ProjectFate::Keep)
             }),
         )
@@ -117,6 +119,7 @@ pub async fn a_project_reads_back_whole<S: ProjectStore>(s: S) {
         .unwrap()
         .unwrap();
     assert_eq!((changed.people.len(), changed.invitations.len()), (2, 2));
+    assert_eq!(changed.agents.len(), 2);
     let mut kept = s.find(made.id).await.unwrap().unwrap();
     // A store may answer the rows in an order of its own.
     kept.people.sort_by_key(|p| std::cmp::Reverse(p.id));
