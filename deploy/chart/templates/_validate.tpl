@@ -705,6 +705,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- else if or $bao.address $bao.tokenProperty $bao.caSecret -}}
 {{- fail "orchestrator.secrets.openbao.* is set and orchestrator.secrets.store is postgres: set the store to openbao, or clear them (they would be ignored)" -}}
 {{- end -}}
+{{- if not (kindIs "bool" .Values.orchestrator.projects.enabled) -}}
+{{- fail (printf "orchestrator.projects.enabled must be true or false, got %v" .Values.orchestrator.projects.enabled) -}}
+{{- end -}}
 {{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
 {{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
 {{- end -}}
@@ -865,6 +868,36 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- if not $rr.matchLabels -}}
 {{- fail "orchestrator.internal.reportReader.matchLabels is required when a service may list the answer reports: an empty selector admits every pod of the namespace" -}}
 {{- end -}}
+{{- $seen = append $seen $rr.tokenProperty -}}
+{{- end -}}
+{{- /* The one service that counts a shared project's work (`server.internal.projectReader`): the orchestrator refuses it without `projects` or
+       with people keyed by anything but `sub`. */ -}}
+{{- $pr := .Values.orchestrator.internal.projectReader -}}
+{{- if not (kindIs "bool" $pr.enabled) -}}
+{{- fail (printf "orchestrator.internal.projectReader.enabled must be true or false, got %v" $pr.enabled) -}}
+{{- end -}}
+{{- if $pr.enabled -}}
+{{- if not .Values.orchestrator.projects.enabled -}}
+{{- fail "orchestrator.internal.projectReader.enabled needs orchestrator.projects.enabled: without it there is no project to ask about" -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail (printf "orchestrator.internal.projectReader.enabled needs auth.userClaim: sub, got %q: the service names a person by the identity provider's sub, never by an e-mail address" (toString .Values.auth.userClaim)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pr.tokenProperty) $pr.tokenProperty) -}}
+{{- fail "orchestrator.internal.projectReader.tokenProperty is required when a service may ask about a project's chat: the AWS property of its token" -}}
+{{- end -}}
+{{- if has $pr.tokenProperty $seen -}}
+{{- fail "orchestrator.internal.projectReader.tokenProperty names a token another caller of the internal listener already has: each caller has its own" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $pr.namespace)) -}}
+{{- fail "orchestrator.internal.projectReader.namespace is required when a service may ask about a project's chat, and is a namespace name" -}}
+{{- end -}}
+{{- if not (kindIs "map" $pr.matchLabels) -}}
+{{- fail "orchestrator.internal.projectReader.matchLabels must be a map of labels" -}}
+{{- end -}}
+{{- if not $pr.matchLabels -}}
+{{- fail "orchestrator.internal.projectReader.matchLabels is required when a service may ask about a project's chat: an empty selector admits every pod of the namespace" -}}
+{{- end -}}
 {{- end -}}
 {{- if .Values.orchestrator.internal.injector.enabled -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
@@ -890,6 +923,8 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.blocker.enabled needs orchestrator.internal.enabled" -}}
 {{- else if .Values.orchestrator.internal.reportReader.enabled -}}
 {{- fail "orchestrator.internal.reportReader.enabled needs orchestrator.internal.enabled" -}}
+{{- else if .Values.orchestrator.internal.projectReader.enabled -}}
+{{- fail "orchestrator.internal.projectReader.enabled needs orchestrator.internal.enabled" -}}
 {{- end -}}
 {{- /* The deployment's own values: no defaults, so a forgotten one is an error. */ -}}
 {{- if not .Values.host -}}
