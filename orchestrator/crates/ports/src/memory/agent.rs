@@ -78,6 +78,13 @@ pub enum Call {
         /// Agent.
         agent: AgentId,
     },
+    /// `forget_project` that reached the agent ([`ScriptedAgent::keep_projects`]).
+    ForgetProject {
+        /// Agent.
+        agent: AgentId,
+        /// Who asked, for which project.
+        grant: Box<orch_core::IdentityGrant>,
+    },
     /// `schedule_call` that reached the agent (the card listed `schedules/v1`).
     Schedule {
         /// Agent.
@@ -211,6 +218,8 @@ struct State {
     cards: HashMap<AgentId, AgentCardInfo>,
     cards_down: HashSet<AgentId>,
     unreachable: HashSet<AgentId>,
+    /// The agents that keep what they learn in a project, and offer to forget it.
+    projects: HashSet<AgentId>,
     fail_sends: VecDeque<AgentError>,
     fail_cancels: VecDeque<AgentError>,
     /// Runs once, inside the next send, before the message is answered ([`ScriptedAgent::on_next_send`]).
@@ -536,6 +545,13 @@ impl ScriptedAgent {
                 .or_insert_with(default_card);
             card.input_modes = modes.iter().map(|mode| (*mode).to_owned()).collect();
         })
+    }
+
+    /// Makes `agent` keep a memory for each project: [`forget_project`](AgentClient::forget_project) reaches it.
+    pub fn keep_projects(&self, agent: &str) {
+        self.shared
+            .state
+            .with(|st| st.projects.insert(AgentId::new(agent)));
     }
 
     /// Makes `agent` keep schedules (`schedules/v1`): its card lists the extension, and
@@ -2695,6 +2711,27 @@ impl AgentClient for ScriptedAgent {
                         && t.message_ids.iter().any(|m| m == message_id)
                 })
                 .map(|(id, _)| id.clone()))
+        })
+    }
+
+    async fn forget_project(
+        &self,
+        ep: &AgentEndpoint,
+        _person: &crate::PersonStamp,
+        grant: &orch_core::IdentityGrant,
+    ) -> Result<Option<u64>, AgentError> {
+        self.shared.state.with(|st| {
+            if st.cards_down.contains(&ep.id) || st.unreachable.contains(&ep.id) {
+                return Err(AgentError::unreachable("card unreachable"));
+            }
+            if !st.projects.contains(&ep.id) {
+                return Ok(None);
+            }
+            st.calls.push(Call::ForgetProject {
+                agent: ep.id.clone(),
+                grant: Box::new(grant.clone()),
+            });
+            Ok(Some(1))
         })
     }
 

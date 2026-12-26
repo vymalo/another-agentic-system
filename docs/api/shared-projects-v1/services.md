@@ -41,4 +41,4 @@ In a chat of a project, the stamp names the person whose message started the run
 
 ## Memory
 
-A project has a memory of its own, with what one agent learned and what all of them share. Chats `everyone` reads add to it. `only_me` chats read it and add nothing. It never mixes with a person's own [memory](../memory-v1.md).
+A project has a memory of its own, with what one agent learned and what all of them share. It never mixes with a person's own [memory](../memory-v1.md). [How agents are told, and how it is deleted](memory.md).

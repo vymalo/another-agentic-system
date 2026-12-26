@@ -19,13 +19,18 @@ use base64::Engine as _;
 use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
 use orch_cell::Cell;
-use orch_core::{AgentTaskState, AgentUpdate, QUESTIONS_EXTENSION, ThreadId};
+use orch_core::{
+    AgentTaskState, AgentUpdate, IDENTITY_EXTENSION, IdentityGrant, MEMORY_EXTENSION, ProjectClaim,
+    ProjectId, ProjectMemory, ProjectRole, QUESTIONS_EXTENSION, ThreadId, UserId,
+};
+use orch_identity::{IdentityIssuer, IdentityKeys, SigningKey, SubjectKey};
 use orch_leaf::testkit::installed_signing;
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentError, PersonStamp, SendContent, SendData, SendRequest,
     TaskHandle, Wire,
 };
 use orch_testsupport::{FakeAgent, FakeAgentOptions};
+use secrecy::SecretString;
 use serde_json::{Value, json};
 
 const MEDIA: &str = "application/vnd.another.cose+cbor-seq; v=1";
@@ -141,6 +146,13 @@ async fn procedure(
                 }}
             }})));
         }
+        "sendMessage" => answer.extend(item(&json!({"task": {
+            "id": "task-1", "contextId": "ctx-1",
+            "status": {"state": "TASK_STATE_COMPLETED"},
+            "artifacts": [{
+                "artifactId": "memory", "name": "memory", "parts": [{"data": {"forgotten": 2}}]
+            }]
+        }}))),
         "getTask" => answer.extend(item(&json!({
             "id": "task-1", "contextId": "ctx-1",
             "status": {"state": "TASK_STATE_COMPLETED"}
@@ -161,7 +173,16 @@ async fn serve_with(
     interfaces: bool,
     extensions: &[&str],
 ) -> (Arc<Agent>, AgentEndpoint) {
-    let extensions: Vec<Value> = extensions.iter().map(|uri| json!({"uri": uri})).collect();
+    let extensions = extensions.iter().map(|uri| json!({"uri": uri})).collect();
+    serve_card(key, interfaces, extensions).await
+}
+
+/// The agent, with the entries its card lists as they are.
+async fn serve_card(
+    key: Key,
+    interfaces: bool,
+    extensions: Vec<Value>,
+) -> (Arc<Agent>, AgentEndpoint) {
     let agent = Arc::new(Agent {
         key,
         seen: Cell::new(Vec::new()),
@@ -315,6 +336,81 @@ async fn a_call_to_an_agent_of_ours_is_signed_and_carries_the_stamp() {
         "the envelope and what it covers, verbatim"
     );
     assert_eq!(args["message"]["parts"][0]["text"], "hello");
+}
+
+fn issuer() -> Arc<IdentityIssuer> {
+    let keys = IdentityKeys::new(SigningKey::from_seed("k1", &[5; 32]).unwrap(), Vec::new());
+    let subject = SubjectKey::new(SecretString::from("test-only-subject-key-0123456789abcdef"));
+    Arc::new(
+        IdentityIssuer::new(
+            keys.unwrap(),
+            subject.unwrap(),
+            "http://orchestrator:8080",
+            std::time::Duration::from_secs(300),
+        )
+        .unwrap(),
+    )
+}
+
+/// The claims of the assertion in `message`, unchecked: the vectors of `orch-identity` check them.
+fn claims(message: &Value) -> Value {
+    let assertion = message["metadata"][IDENTITY_EXTENSION]["assertion"]
+        .as_str()
+        .unwrap();
+    let body = assertion.split('.').nth(1).unwrap();
+    let body = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(body)
+        .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[tokio::test]
+async fn an_agent_of_ours_that_lists_identity_is_told_the_person_and_the_project() {
+    let (signing, key) = installed_signing();
+    let extensions = vec![
+        json!({"uri": IDENTITY_EXTENSION, "required": true, "params": {"project": true}}),
+        json!({"uri": MEMORY_EXTENSION, "params": {"ops": ["forgetAll"]}}),
+    ];
+    let (agent, ep) = serve_card(key, true, extensions).await;
+    let client = A2aAgentClient::new(A2aConfig {
+        use_system_proxy: false,
+        signing: Some(signing),
+        identity: Some(issuer()),
+        ..A2aConfig::default()
+    })
+    .unwrap();
+    let project = ProjectClaim {
+        id: ProjectId(uuid::Uuid::from_u128(3)),
+        role: ProjectRole::Owner,
+        memory: Some(ProjectMemory::Write),
+    };
+    let grant = IdentityGrant::main(
+        person().thread,
+        1,
+        ep.id.clone(),
+        UserId::new("ada@example.test"),
+    )
+    .with_project(Some(project));
+
+    let mut req = request(&ep, Some(person()));
+    req.identity = Some(grant.clone());
+    let mut stream = client.send_stream(req).await.unwrap();
+    while stream.next().await.is_some() {}
+    assert_eq!(
+        client.forget_project(&ep, &person(), &grant).await.unwrap(),
+        Some(2)
+    );
+
+    let seen = agent.seen.get();
+    let calls: Vec<_> = seen.iter().map(|call| call.procedure.as_str()).collect();
+    assert_eq!(calls, ["sendStreamingMessage", "sendMessage"]);
+    for call in &seen {
+        let args = call.input.get("args").unwrap_or(&call.input);
+        assert!(args["extensions"].to_string().contains(IDENTITY_EXTENSION));
+        let claims = claims(&args["message"]);
+        assert_eq!(claims["jti"], args["message"]["messageId"]);
+        assert_eq!(claims["project"]["role"], "owner");
+    }
 }
 
 #[tokio::test]

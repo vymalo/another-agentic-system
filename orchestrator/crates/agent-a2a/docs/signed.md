@@ -10,4 +10,9 @@ The adapter signs an assertion for each message of the person's thread when thre
 
 - A card that lists it badly, or with an unknown claim, is treated as not listing it.
 - With `required: true`, a message that cannot carry the assertion is `AgentError::NotSent`; without it the message goes plain and a warning is logged.
-- Only `wire: a2a` is touched. Test: `tests/identity.rs`, against the fake agent.
+- A message of a shared project gets an assertion only when the card also says `project: true`.
+- Both wires carry it. Tests: `tests/identity.rs`, against the fake agent, and `tests/compact_wire.rs`.
+
+## A deleted project (`memory/v1`)
+
+`forget_project` sends `forgetAll` for one project with an assertion that says `owner`. Nothing is sent, and the answer is `None`, unless the card says `project: true` under `identity/v1` and lists `forgetAll` under `memory/v1`. Only a completed task that says how much went counts as forgotten. [Contract](../../../../docs/api/shared-projects-v1/memory.md). Test: `tests/memory.rs`.

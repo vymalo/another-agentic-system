@@ -53,6 +53,13 @@ pub const FILE_REFS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/
 /// (adam-rs; the orchestrator's use of it is `docs/api/schedules-v1.md`, `source: "agent"`).
 pub const SCHEDULES_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/schedules/v1";
 
+/// The URI of `memory/v1`: a verified person lists and deletes what agents learned, and the owner of a
+/// project everything its agents learned in it (adam-rs; the orchestrator's use of it is
+/// `docs/api/shared-projects-v1/memory.md`).
+///
+/// **Not a [`KnownExtension`]**: the A2A adapter reads the operations from the card's `params`.
+pub const MEMORY_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/memory/v1";
+
 /// The URI of `questions/v1`: the agent asks the person a set of questions and reads the answer
 /// as data (ADR 0129; the contract is `docs/api/questions-v1.md`). No `params` on the card.
 pub const QUESTIONS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/questions/v1";

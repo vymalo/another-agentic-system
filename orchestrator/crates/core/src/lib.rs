@@ -135,7 +135,7 @@ pub use event::{
     UserMessageData,
 };
 pub use extension::{
-    APPROVALS_EXTENSION, FILE_REFS_EXTENSION, KnownExtension, MENTIONS_EXTENSION,
+    APPROVALS_EXTENSION, FILE_REFS_EXTENSION, KnownExtension, MEMORY_EXTENSION, MENTIONS_EXTENSION,
     PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION,
     STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION,
     UPLOADS_EXTENSION, USAGE_EXTENSION,
@@ -157,7 +157,10 @@ pub use gate::{
     is_commit_hash, parse_verdict, pull_request_url, recognise_artifact, repo_key,
     verifier_context,
 };
-pub use identity::{IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim};
+pub use identity::{
+    IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, ProjectClaim,
+    ProjectMemory,
+};
 pub use ids::{
     AccountId, AccountIdError, AgentId, MAX_ACCOUNT_ID_LEN, MAX_AGENT_ID_LEN, ThreadId, UserId,
     is_valid_agent_id,

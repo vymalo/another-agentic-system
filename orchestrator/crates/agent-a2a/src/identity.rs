@@ -8,7 +8,8 @@
 //! issuer ([`A2aConfig::identity`](crate::A2aConfig::identity)). The agent then reads, under the
 //! extension's URI in the message metadata, `{assertion, expiresAt}`, and the URI is activated in
 //! `A2A-Extensions` and `message.extensions`. A card that does not list it, or lists it badly, is
-//! sent the plain message the agent has always taken.
+//! sent the plain message the agent has always taken. A message of a project is given an assertion
+//! only when the card also says `project: true`: any other agent is told of no person there.
 //!
 //! **`required: true` on the card is the agent saying it fails closed without a person.** Then a
 //! message of a thread that cannot carry the assertion (no signing key, or a grant that cannot be
@@ -21,8 +22,8 @@
 use std::collections::BTreeSet;
 
 use a2a::AgentCard;
-use orch_core::{IDENTITY_EXTENSION, IdentityClaim};
-use orch_identity::IdentityIssuer;
+use orch_core::{IDENTITY_EXTENSION, IdentityClaim, IdentityGrant};
+use orch_identity::{IdentityIssuer, MintError};
 use orch_ports::{AgentError, SendRequest};
 use serde_json::{Value, json};
 
@@ -40,12 +41,14 @@ pub enum IdentityListing {
         required: bool,
         /// The claims the agent wants beyond the pseudonym (`params.claims`), a closed list.
         claims: BTreeSet<IdentityClaim>,
+        /// The agent reads the `project` claim (`params.project` is `true`).
+        project: bool,
     },
 }
 
 /// What the card says under `identity/v1`: [`IdentityListing::Absent`] when it does not list the
-/// URI exactly, [`IdentityListing::Malformed`] when `params.claims` is not a list of known claims,
-/// else the offer. `params` may be absent: the agent wants the pseudonym only.
+/// URI exactly, [`IdentityListing::Malformed`] when `params.claims` is not a list of known claims or
+/// `params.project` is not a boolean, else the offer. `params` may be absent: the agent wants the pseudonym only.
 pub fn identity_from_card(card: &AgentCard) -> IdentityListing {
     let Some(entry) = card
         .capabilities
@@ -64,13 +67,44 @@ pub fn identity_from_card(card: &AgentCard) -> IdentityListing {
             .collect::<Option<BTreeSet<_>>>(),
         Some(_) => None,
     };
-    match claims {
-        Some(claims) => IdentityListing::Listed {
+    // not a word of `claims`: an orchestrator that does not know the word would take the card for a
+    // malformed one
+    let project = match entry.params.as_ref().and_then(|p| p.get("project")) {
+        None => Some(false),
+        Some(value) => value.as_bool(),
+    };
+    match claims.zip(project) {
+        Some((claims, project)) => IdentityListing::Listed {
             required: entry.required == Some(true),
             claims,
+            project,
         },
         None => IdentityListing::Malformed,
     }
+}
+
+/// Whether the agent reads the `project` claim: any other holds nothing of a project.
+pub(crate) fn reads_project(listing: &IdentityListing) -> bool {
+    matches!(listing, IdentityListing::Listed { project: true, .. })
+}
+
+/// The entry of a message, `{assertion, expiresAt}`, of `grant` for the agent at `audience`.
+///
+/// # Errors
+/// [`MintError`] for a grant that is never minted.
+pub(crate) fn signed(
+    issuer: &IdentityIssuer,
+    grant: &IdentityGrant,
+    audience: &str,
+    message_id: &str,
+    with_links: bool,
+    now: jiff::Timestamp,
+) -> Result<Value, MintError> {
+    let assertion = issuer.assertion(grant, audience, message_id, with_links, now)?;
+    Ok(json!({
+        "assertion": assertion.expose(),
+        "expiresAt": assertion.expires_at.to_string(),
+    }))
 }
 
 /// The value of the extension's key in the message metadata, `{assertion, expiresAt}`; `Ok(None)`
@@ -86,7 +120,12 @@ pub(crate) fn identity_metadata(
     audience: &str,
     now: jiff::Timestamp,
 ) -> Result<Option<Value>, AgentError> {
-    let IdentityListing::Listed { required, claims } = listing else {
+    let IdentityListing::Listed {
+        required,
+        claims,
+        project,
+    } = listing
+    else {
         return Ok(None);
     };
     // the verifier, a child session's start: not messages of the person's thread
@@ -99,17 +138,23 @@ pub(crate) fn identity_metadata(
     let Some(issuer) = issuer else {
         return skip(*required, "no signing key is configured");
     };
-    match issuer.assertion(
+    // with the assertion and no word of the project, the agent would use the person's own memory in a
+    // chat that others read
+    if grant.project.is_some() && !project {
+        return skip(
+            *required,
+            "the agent does not read the project of a message",
+        );
+    }
+    match signed(
+        issuer,
         grant,
         audience,
         &req.message_id,
         claims.contains(&IdentityClaim::Github),
         now,
     ) {
-        Ok(assertion) => Ok(Some(json!({
-            "assertion": assertion.expose(),
-            "expiresAt": assertion.expires_at.to_string(),
-        }))),
+        Ok(entry) => Ok(Some(entry)),
         Err(error) => {
             tracing::error!(
                 thread = %grant.thread,
@@ -145,7 +190,10 @@ mod tests {
     use std::time::Duration;
 
     use a2a::{AgentCapabilities, AgentExtension};
-    use orch_core::{AgentId, IdentityGrant, LinkClaim, ThreadId, ToolsGrant, UserId};
+    use orch_core::{
+        AgentId, IdentityGrant, LinkClaim, ProjectClaim, ProjectId, ProjectMemory, ProjectRole,
+        ThreadId, ToolsGrant, UserId,
+    };
     use orch_identity::{IdentityKeys, SigningKey, SubjectKey};
     use orch_ports::{AgentEndpoint, SendContent};
     use secrecy::SecretString;
@@ -257,14 +305,24 @@ mod tests {
             listing(false, None),
             IdentityListing::Listed {
                 required: false,
-                claims: BTreeSet::new()
+                claims: BTreeSet::new(),
+                project: false,
             }
         );
         assert_eq!(
             listing(true, Some(json!({"claims": ["github"]}))),
             IdentityListing::Listed {
                 required: true,
-                claims: BTreeSet::from([IdentityClaim::Github])
+                claims: BTreeSet::from([IdentityClaim::Github]),
+                project: false,
+            }
+        );
+        assert_eq!(
+            listing(false, Some(json!({"project": true}))),
+            IdentityListing::Listed {
+                required: false,
+                claims: BTreeSet::new(),
+                project: true,
             }
         );
         assert_eq!(
@@ -293,6 +351,8 @@ mod tests {
             json!({"claims": ["github", 3]}),
             json!({"claims": {"github": true}}),
             json!({"claims": null}),
+            json!({"project": "yes"}),
+            json!({"claims": ["github"], "project": null}),
         ] {
             assert_eq!(
                 listing(true, Some(params.clone())),
@@ -345,6 +405,44 @@ mod tests {
             claims_of(&listing(false, Some(json!({"claims": ["github"]}))))["links"].is_object()
         );
         assert!(claims_of(&listing(false, None)).get("links").is_none());
+    }
+
+    #[test]
+    fn a_message_of_a_project_names_no_person_to_an_agent_that_does_not_read_the_project() {
+        let project = ProjectClaim {
+            id: ProjectId(uuid::Uuid::nil()),
+            role: ProjectRole::Member,
+            memory: Some(ProjectMemory::Read),
+        };
+        let req = request(Some(grant().with_project(Some(project))), true);
+        let send = |listing: &IdentityListing| {
+            identity_metadata(Some(&issuer()), &req, listing, "http://coder/card", now())
+        };
+        let told = send(&listing(true, Some(json!({"project": true}))))
+            .unwrap()
+            .unwrap();
+        let body = told["assertion"]
+            .as_str()
+            .unwrap()
+            .split('.')
+            .nth(1)
+            .unwrap()
+            .to_owned();
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, body)
+            .unwrap();
+        let claims: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            claims["project"],
+            json!({"id": uuid::Uuid::nil(), "role": "member", "memory": "read"})
+        );
+        // nothing of the person, and a card that needs a person is sent nothing
+        for params in [None, Some(json!({"project": false}))] {
+            assert!(send(&listing(false, params.clone())).unwrap().is_none());
+            assert!(matches!(
+                send(&listing(true, params)),
+                Err(AgentError::NotSent { .. })
+            ));
+        }
     }
 
     #[test]

@@ -6,6 +6,6 @@
 | `IdentityKeys::new(current, previous)` | the signing key and previous ones that stay published until the longest assertion they signed has expired; a repeated `kid` is refused. `.jwks_json()` is the public set, current first |
 | `SubjectKey::new(key)`, `.subject(agent, owner)` | the pseudonym key (at least 32 bytes); `base64url(HMAC-SHA-256(key, "identity/v1" 0x00 agent 0x00 owner))`, 43 characters: per agent, never the e-mail |
 | `IdentityIssuer::new(keys, subject, issuer, ttl)` | `issuer` is `iss` (http or https, a host, no credentials, query, fragment or trailing slash); `ttl` whole seconds from `MIN_TTL_SECS` 60 to `MAX_TTL_SECS` 3600 (`DEFAULT_TTL_SECS` 300) |
-| `issuer.assertion(&grant, audience, message_id, with_links, now)` | the `Assertion { token, expires_at }`. `links` only when `with_links` and the grant carries a link. A grant whose fields disagree is never minted |
+| `issuer.assertion(&grant, audience, message_id, with_links, now)` | the `Assertion { token, expires_at }`. `links` only when `with_links` and the grant carries a link; `project` whenever the grant carries one. A grant whose fields disagree is never minted |
 
 Verifiers and renewal: [verify](verify.md).
