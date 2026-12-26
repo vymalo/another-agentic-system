@@ -114,7 +114,12 @@ impl<P: Ports> App<P> {
         bytes: &[u8],
     ) -> Result<StoredAttachment, AppError> {
         let access = self.access(who);
-        self.writable(&access, thread).await?;
+        let (_, seat) = self.writable(&access, thread).await?;
+        if seat.is_some() {
+            // Nothing says who put a file here, so an account erase could not take it out of a shared chat. A message there
+            // names files of the chat (`App::store_person_file`), which it can.
+            return Err(AppError::NotFound);
+        }
         let max = self.attachment_limit();
         if bytes.is_empty() {
             return Err(AttachmentRefusal::Empty.into());

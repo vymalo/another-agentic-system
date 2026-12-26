@@ -1258,8 +1258,11 @@ impl Projector {
         // The log's `user_message` says which run the message opened and what words it carried
         // (ADR 0082): a resend attaches to that run, and only if it repeats those words.
         self.message_runs.insert(message_id.clone(), run_id);
-        self.message_texts
-            .insert(message_id.clone(), d.text.clone());
+        // no words in a chat of a project: they were taken out (an account erase), and a client may still hold them
+        if !(self.meta.project && d.text.is_empty()) {
+            self.message_texts
+                .insert(message_id.clone(), d.text.clone());
+        }
         if !audience.holds(&message_id) {
             let mut start = TextMessageStartEvent::new(message_id.clone(), TextMessageRole::User);
             let mut metadata = user_message_metadata(

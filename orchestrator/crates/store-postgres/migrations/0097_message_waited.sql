@@ -1,6 +1,10 @@
 -- One more event kind for the chats of a shared project (ADR 0139): `message_waited`, which says what became of a
 -- message that waited for its turn there (it started, it expired, its writer left). The words are in the
--- `user_message` it names; the chat's people and what waits are in the thread's job. No new table and no new column.
+-- `user_message` it names; the chat's people and what waits are in the thread's job.
+--
+-- projects.closing   the project is being deleted: nobody is let into its chats, and only the delete goes on
+-- threads_projects_idx   finds the threads that belong to a project and to no person, for the pass that ends what
+--                        waited too long there
 --
 -- The check on `events.kind` is rebuilt as 0085 rebuilt it: NOT VALID first so it takes no long lock, then VALIDATE.
 --
@@ -21,3 +25,7 @@ ALTER TABLE events ADD CONSTRAINT events_kind_check CHECK (kind IN (
     'handoff_proposed', 'handoff_decided', 'fan_in', 'team_capped', 'team_checkpoint', 'team_summary',
     'thread_imported', 'run_limited', 'comment_changed', 'message_waited')) NOT VALID;
 ALTER TABLE events VALIDATE CONSTRAINT events_kind_check;
+
+ALTER TABLE projects ADD COLUMN closing boolean NOT NULL DEFAULT false;
+
+CREATE INDEX threads_projects_idx ON threads (id) WHERE owner LIKE 'project:%';

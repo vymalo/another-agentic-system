@@ -77,7 +77,7 @@ impl<P: Ports> App<P> {
         let fresh = store
             .record_safety_stop(&SafetyStop {
                 id: stop_id(thread, agent, task_id, check),
-                owner: record.owner,
+                owner: self.run_by(&record).await?,
                 thread_id: thread,
                 agent: agent.clone(),
                 check,

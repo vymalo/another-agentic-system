@@ -1773,8 +1773,38 @@ impl ThreadStore for MemoryStore {
                     stored.event.body = body.clone();
                 }
             }
+            state
+                .outbox
+                .retain(|row| row.thread_id != thread || row.status.is_open());
         });
         Ok(())
+    }
+
+    async fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        self.inner.with(|inner| {
+            let mut found: Vec<ThreadId> = inner
+                .threads
+                .values()
+                .map(|t| &t.record)
+                .filter(|r| {
+                    orch_core::ProjectThreads::is_key(&r.owner)
+                        && after.is_none_or(|after| r.id > after)
+                        && (!r.state.is_terminal()
+                            || r.job
+                                .project
+                                .as_ref()
+                                .is_some_and(|chat| !chat.waiting.is_empty()))
+                })
+                .map(|r| r.id)
+                .collect();
+            found.sort();
+            found.truncate(limit as usize);
+            Ok(found)
+        })
     }
 
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {

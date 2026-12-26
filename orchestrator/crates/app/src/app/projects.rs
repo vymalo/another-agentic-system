@@ -266,18 +266,26 @@ impl<P: Ports> App<P> {
         let (user, id) = (who.user.clone(), project_id(id)?);
         let project = projects.seen_by(&user, id).await?;
         project.check_delete(&user, &confirm)?;
-        self.erase_project_threads(&project).await?;
-        projects
+        if !project.closing && self.working_in(&project).await? > 0 {
+            return Err(ProjectRefusal::Busy.into());
+        }
+        // Closed first: nobody is let into its chats from here on, so the delete that is asked for again can always finish.
+        let owner = user.clone();
+        let closing = projects
             .change(
                 id,
-                Box::new(move |p| {
-                    p.check_delete(&user, &confirm)
-                        .map(|()| ProjectFate::Delete)
+                keep(move |p| {
+                    p.check_delete(&owner, &confirm)?;
+                    p.closing = true;
+                    Ok(())
                 }),
             )
             .await?;
-        // a chat started since: nobody is let into it any more, and nothing but this finds it
-        self.erase_project_threads(&project).await?;
+        self.erase_project_threads(&closing).await?;
+        projects
+            .change(id, Box::new(|_| Ok(ProjectFate::Delete)))
+            .await?;
+        self.erase_late_threads(&closing).await;
         tracing::info!(project = %id, "a shared project was deleted");
         Ok(())
     }
@@ -609,11 +617,26 @@ impl<P: Ports> App<P> {
             return Ok(0);
         };
         let now = self.ports().clock().now();
+        let mut closed = Vec::new();
         for project in projects.ever_of(owner).await? {
-            self.erase_person_in(projects, project, owner, now).await?;
+            closed.extend(self.erase_person_in(projects, project, owner, now).await?);
         }
-        projects.forget(owner, now).await
+        let found = projects.forget(owner, now).await?;
+        for project in closed {
+            self.erase_late_threads(&project).await;
+        }
+        Ok(found)
     }
+
+    /// Erases a chat that was on its way in as `project`, which is deleted now, closed. One that works is stopped, and
+    /// [`App::settle_projects`] erases it when it has ended.
+    async fn erase_late_threads(&self, project: &Project) {
+        if let Err(error) = self.erase_project_threads(project).await {
+            tracing::warn!(project = %project.id, error = %report(&error), "a late chat of a deleted project is erased once it has ended");
+        }
+    }
+
+    /// The project, closed and empty, when `owner` owns it; `None` when they only are or were in it.
 
     async fn erase_person_in(
         &self,
@@ -621,17 +644,26 @@ impl<P: Ports> App<P> {
         project: Project,
         owner: &UserId,
         now: Timestamp,
-    ) -> Result<(), AppError> {
+    ) -> Result<Option<Project>, AppError> {
         let Some(me) = project
             .people
             .iter()
             .find(|p| p.user.as_ref() == Some(owner))
         else {
-            return Ok(());
+            return Ok(None);
         };
         if me.left_at.is_none() && me.role == ProjectRole::Owner {
-            self.erase_project_threads(&project).await?;
-            return Ok(());
+            let closing = projects
+                .change(
+                    project.id,
+                    keep(|p| {
+                        p.closing = true;
+                        Ok(())
+                    }),
+                )
+                .await?;
+            self.erase_project_threads(&closing).await?;
+            return Ok(Some(closing));
         }
         let (person, user) = (me.id, owner.clone());
         let project = if me.left_at.is_none() {
@@ -643,6 +675,7 @@ impl<P: Ports> App<P> {
             project
         };
         self.sweep_project_person(&project, person).await?;
-        self.erase_words_of(&project, person).await
+        self.erase_words_of(&project, person).await?;
+        Ok(None)
     }
 }

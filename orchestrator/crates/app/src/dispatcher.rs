@@ -183,6 +183,9 @@ fn is_not_found(e: &DispatchError) -> bool {
     )
 }
 
+/// How often the chats of shared projects are gone through for what no message and no row brings on ([`App::settle_projects`]).
+const SETTLE_EVERY: Duration = Duration::from_secs(30);
+
 /// How often a lookup by message id is tried before the row is retried (or the thread held, or the
 /// ask failed): a lookup that fails says nothing about whether the agent was asked.
 const FIND_TRIES: u32 = 3;
@@ -453,6 +456,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let mut wake = self.app.ports().wakeup().subscribe();
         let mut wake_open = true;
         let mut workers: JoinSet<()> = JoinSet::new();
+        // dropped, and so stopped, with this future
+        let mut settling: JoinSet<()> = JoinSet::new();
+        if self.app.has_projects() {
+            let this = Arc::clone(&self);
+            settling.spawn(async move { this.settle_projects().await });
+        }
         loop {
             while workers.try_join_next().is_some() {}
             self.app
@@ -526,6 +535,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let id = row.id;
         let attempt = row.attempts;
         let thread = row.thread_id;
+        let words = matches!(
+            row.kind,
+            OutboxKind::Delegate | OutboxKind::Steer | OutboxKind::Cancel
+        );
         let lease = self.lease(&row);
         let kept = row.clone();
         tokio::select! {
@@ -565,6 +578,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // The thread may have reached an end state under this row (ADR 0084): its run's binding
         // goes with it, whichever path ended the job.
         self.end_run(thread).await;
+        // The row is out of the way: in a chat of a project somebody may have waited for that (ADR 0139).
+        if words
+            && let Err(e) = self.app.settle_project_thread(thread).await
+            && !matches!(e, AppError::NotFound)
+        {
+            tracing::warn!(%thread, error = %report(&e), "a chat of a shared project could not be settled; the next pass tries again");
+        }
+    }
+
+    /// Ends what waited too long in the chats of projects, and starts and stops what nobody was there to
+    /// ([`App::settle_projects`]), every [`SETTLE_EVERY`].
+    async fn settle_projects(&self) {
+        loop {
+            tokio::time::sleep(SETTLE_EVERY).await;
+            if let Err(e) = self.app.settle_projects().await {
+                tracing::warn!(error = %report(&e), "the chats of shared projects could not be settled");
+            }
+        }
     }
 
     /// Whether the store has no such thread any more (deleted, ADR 0043). A store that cannot

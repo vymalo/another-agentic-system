@@ -333,6 +333,8 @@ pub struct Project {
     pub chat_memory: bool,
     /// Whom the owner offered it to.
     pub offered_to: Option<ProjectPersonId>,
+    /// It is being deleted: nobody is let into its chats, and only the delete goes on.
+    pub closing: bool,
     /// When it was made.
     pub created_at: Timestamp,
     /// When its name, its settings or its owner changed last.
@@ -399,6 +401,7 @@ impl Project {
             about: text("about", new.about, MAX_PROJECT_ABOUT_CHARS, true)?,
             chat_memory: false,
             offered_to: None,
+            closing: false,
             created_at: now,
             updated_at: now,
             people: vec![ProjectPerson {

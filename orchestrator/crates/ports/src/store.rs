@@ -1437,12 +1437,22 @@ pub trait ThreadStore:
     /// Replaces the bodies of events of `thread` that hold the words of a person whose account is erased
     /// ([`EventBody::without_words`](orch_core::EventBody::without_words)), and takes those events out of the search
     /// index. The one write that changes a log: `seq`, time, actor and kind stay as they are, and an event that is not
-    /// there, or is of another kind, is passed over. Idempotent.
+    /// there, or is of another kind, is passed over. With them go the outbox rows of `thread` that are finished
+    /// (`delivered`, `dead`, `skipped`), which still hold what was sent to an agent; those that are open stay. Idempotent.
     fn redact_events(
         &self,
         thread: ThreadId,
         events: &[(i64, orch_core::EventBody)],
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// The threads of shared projects ([`orch_core::ProjectThreads`]) that may need something done though nobody writes in
+    /// them: those that work or are blocked, and those where a message waits. By id, those after `after`, at most `limit`.
+    /// Read-only.
+    fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<ThreadId>, StoreError>> + Send;
 
     /// Removes the purge row of `thread`: its files are gone. Idempotent: a thread with no row
     /// (finished already, by the inline purge or by another worker) is `Ok`. It checks no lease:

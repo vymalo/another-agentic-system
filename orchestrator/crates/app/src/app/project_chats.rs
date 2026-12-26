@@ -6,13 +6,17 @@
 //! they read the people of the project at every call. What a person may do in a chat beside reading and sending it is an
 //! allow-list ([`may_submit`]): tools, comments, forks, links and teams of a chat stay refused.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
 use orch_core::{
-    AgentId, AgentTarget, Input, Job, Project, ProjectChat, ProjectId, ProjectPerson,
-    ProjectPersonId, ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads, ThreadId,
-    ThreadRecord, ThreadState, UserId, may_start_waiting,
+    AgentId, AgentTarget, EventBody, Input, Job, Origin, Project, ProjectChat, ProjectId,
+    ProjectPerson, ProjectPersonId, ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads,
+    ThreadId, ThreadRecord, ThreadState, UserId, may_start_waiting, report,
 };
 use orch_ports::{
-    Clock, IdGen, NewThreadRecord, Ports, Principal, ThreadListing, ThreadStore, Topic,
+    Clock, IdGen, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles, Ports, Principal,
+    ThreadListing, ThreadStore, Topic,
 };
 
 use super::projects::SeenProject;
@@ -23,6 +27,8 @@ use crate::{Access, AppError, Permission, Requester, Resource};
 const PAGE: u32 = 20;
 /// The most chats of one answer.
 const MAX_PAGE: u32 = 100;
+/// The threads [`App::settle_projects`] reads at once.
+const SETTLED_AT_ONCE: u32 = 200;
 
 /// A person of a project at one of its chats.
 #[derive(Debug, Clone)]
@@ -62,6 +68,11 @@ fn name_person(input: &mut Input, me: &UserId) {
 
 /// What a person of a project may put into one of its chats.
 pub(crate) fn may_submit(input: &Input) -> bool {
+    if let Input::UserMessage { origin, .. } | Input::StopAndSend { origin, .. } = input
+        && *origin == Origin::Schedule
+    {
+        return false;
+    }
     matches!(
         input,
         Input::UserMessage { .. }
@@ -146,6 +157,27 @@ fn present(project: &Project, person: ProjectPersonId) -> Result<&ProjectPerson,
         .ok_or_else(|| ProjectRefusal::NotFound.into())
 }
 
+/// Whether the people of `project` may set its agents to work now.
+fn takes_words(project: Option<&Project>) -> bool {
+    project.is_some_and(|project| !project.closing && project.paused().is_none())
+}
+
+fn is_in(project: Option<&Project>, person: ProjectPersonId) -> bool {
+    project.is_some_and(|project| present(project, person).is_ok())
+}
+
+/// Who sent something that waits in `chat` and is not in `project` any more.
+fn gone_of(project: Option<&Project>, chat: &ProjectChat) -> Vec<ProjectPersonId> {
+    let mut gone: Vec<ProjectPersonId> = chat
+        .waiting
+        .iter()
+        .map(|message| message.person)
+        .filter(|person| !is_in(project, *person))
+        .collect();
+    gone.dedup();
+    gone
+}
+
 impl<P: Ports> App<P> {
     /// The seat of the caller at the threads `owner` names, read now. [`AppError::NotFound`] for everybody the project
     /// does not let in, an API key and a deployment without projects included.
@@ -163,6 +195,9 @@ impl<P: Ports> App<P> {
             .find(threads.project())
             .await?
             .ok_or(AppError::NotFound)?;
+        if project.closing {
+            return Err(AppError::NotFound);
+        }
         let me = project
             .person_of(user)
             .map_err(|_| AppError::NotFound)?
@@ -255,6 +290,8 @@ impl<P: Ports> App<P> {
         if thread.job.project.is_none() {
             return Err(AppError::NotFound);
         }
+        // others read what is written here, so a blocked person changes nothing of it, a title included
+        self.check_block_of(access).await?;
         Ok((thread, Some(seat)))
     }
 
@@ -279,6 +316,7 @@ impl<P: Ports> App<P> {
                 let owner = record.owner.clone();
                 if write {
                     self.seat(access, &owner).await?;
+                    self.check_block_of(access).await?;
                 } else {
                     self.readable(access, Permission::ThreadRead, record)
                         .await?;
@@ -306,8 +344,13 @@ impl<P: Ports> App<P> {
 
     /// What starts the next waiting message of `thread`, when one could start now: who is gone and whether the project is
     /// paused, as they are now. A project that is gone starts nothing.
+    ///
+    /// Nothing starts either while words of the last asker are still on their way to the agent (a follow-up the agent could
+    /// not take into the task that just ended): they are that person's next job, and must not run as somebody else's.
+    /// [`settle_project_thread`](Self::settle_project_thread) asks again once they are out of the way.
     pub(super) async fn next_waiting(
         &self,
+        thread: ThreadId,
         owner: &UserId,
         snapshot: &orch_core::Snapshot,
     ) -> Result<Option<Input>, AppError> {
@@ -322,21 +365,142 @@ impl<P: Ports> App<P> {
             return Ok(None);
         };
         let project = projects.find(threads.project()).await?;
-        let gone = chat
-            .waiting
-            .iter()
-            .map(|message| message.person)
-            .filter(|person| {
-                !project
-                    .as_ref()
-                    .is_some_and(|project| present(project, *person).is_ok())
-            })
-            .collect();
+        let held = !takes_words(project.as_ref())
+            || (snapshot.state.is_terminal() && self.has_unsent_words(thread).await?);
         Ok(Some(Input::NextWaiting {
-            gone,
+            gone: gone_of(project.as_ref(), chat),
             now: self.ports.clock().now(),
-            held: project.is_none_or(|project| project.paused().is_some()),
+            held,
         }))
+    }
+
+    /// `input` for the thread as it is in `record`: a message of somebody else waits while words of the last asker are still
+    /// on their way, as in [`next_waiting`](Self::next_waiting).
+    pub(super) async fn behind_unsent_words<'i>(
+        &self,
+        record: &ThreadRecord,
+        mut input: Cow<'i, Input>,
+    ) -> Result<Cow<'i, Input>, AppError> {
+        if let Input::FromPerson {
+            person,
+            held: false,
+            ..
+        } = &*input
+            && record.state.is_terminal()
+            && record
+                .job
+                .project
+                .as_ref()
+                .is_some_and(|chat| chat.asker != *person)
+            && self.has_unsent_words(record.id).await?
+            && let Input::FromPerson { held, .. } = input.to_mut()
+        {
+            *held = true;
+        }
+        Ok(input)
+    }
+
+    /// Whether a message or an answer of a person of `thread` has not reached the agent and is not given up.
+    async fn has_unsent_words(&self, thread: ThreadId) -> Result<bool, AppError> {
+        let open = self.ports.store().list_open_outbox(thread).await?;
+        Ok(open.iter().any(|row| {
+            row.sent_at.is_none()
+                && match &row.payload {
+                    OutboxPayload::Delegate { .. }
+                    | OutboxPayload::Steer { .. }
+                    | OutboxPayload::Action { .. }
+                    | OutboxPayload::Approval { .. } => true,
+                    _ => false,
+                }
+        }))
+    }
+
+    /// Goes through every thread of a project that works, is blocked or has messages that wait, and does what nobody else
+    /// may be there to do: see [`settle_project_thread`](Self::settle_project_thread). Safe to run anywhere, any number of
+    /// times.
+    ///
+    /// # Errors
+    /// The store's failures; what one thread fails with is logged and does not stop the others.
+    pub async fn settle_projects(&self) -> Result<(), AppError> {
+        if self.cfg.projects.is_none() {
+            return Ok(());
+        }
+        let mut after = None;
+        loop {
+            let store = self.ports.store();
+            let page = store
+                .unsettled_project_threads(after, SETTLED_AT_ONCE)
+                .await?;
+            for id in &page {
+                match self.settle_project_thread(*id).await {
+                    Ok(()) | Err(AppError::NotFound) => {}
+                    Err(error) => {
+                        tracing::warn!(thread = %id, error = %report(&error), "a chat of a shared project could not be settled; the next pass tries again");
+                    }
+                }
+            }
+            match page.last() {
+                Some(last) if page.len() == SETTLED_AT_ONCE as usize => after = Some(*last),
+                _ => return Ok(()),
+            }
+        }
+    }
+
+    /// Brings `id` in line with its project as it is now: a run whose asker is out of it is stopped, what waited too long and
+    /// what gone people sent is dropped, the next message that waits starts, and a thread of a project that is gone goes too.
+    /// Nothing for a thread that is no project's.
+    pub(crate) async fn settle_project_thread(&self, id: ThreadId) -> Result<(), AppError> {
+        let Some(projects) = &self.cfg.projects else {
+            return Ok(());
+        };
+        let Some(thread) = self.ports.store().get_thread(None, id).await? else {
+            return Ok(());
+        };
+        let Some(threads) = ProjectThreads::parse(&thread.owner) else {
+            return Ok(());
+        };
+        let project = projects.find(threads.project()).await?;
+        let Some(chat) = &thread.job.project else {
+            return Ok(());
+        };
+        let closed = project.as_ref().is_none_or(|project| project.closing);
+        if thread.state.is_terminal() {
+            if project.is_none() {
+                self.erase_threads_of(&thread.owner).await?;
+                return Ok(());
+            }
+        } else if closed || !is_in(project.as_ref(), chat.asker) {
+            self.stop_asker(&thread, chat.asker).await?;
+        }
+        let gone = gone_of(project.as_ref(), chat);
+        let now = self.ports.clock().now();
+        if !gone.is_empty() || chat.waiting.iter().any(|message| message.is_expired(now)) {
+            // drops them; the same commit starts what may start
+            self.turn_in(id, gone, true).await?;
+        } else if may_start_waiting(&thread.snapshot())
+            && takes_words(project.as_ref())
+            && !(thread.state.is_terminal() && self.has_unsent_words(id).await?)
+        {
+            self.turn_in(id, Vec::new(), true).await?;
+        }
+        Ok(())
+    }
+
+    /// Asks the agent of `thread` to stop what `asker` asked, unless it is asked already.
+    async fn stop_asker(
+        &self,
+        thread: &ThreadRecord,
+        asker: ProjectPersonId,
+    ) -> Result<(), AppError> {
+        let open = self.ports.store().list_open_outbox(thread.id).await?;
+        if open.iter().any(|row| row.kind == OutboxKind::Cancel) {
+            return Ok(());
+        }
+        let cancel = Input::Cancel {
+            user: UserId::new(&asker.to_string()),
+        };
+        self.apply(thread.id, cancel, None, None, None).await?;
+        Ok(())
     }
 
     /// Whether what the person who asked in `thread` sent may still go to the agent: they are in the project now. Always for a
@@ -351,7 +515,11 @@ impl<P: Ports> App<P> {
         ) else {
             return Ok(false);
         };
-        let Some(project) = projects.find(threads.project()).await? else {
+        let Some(project) = projects
+            .find(threads.project())
+            .await?
+            .filter(|project| !project.closing)
+        else {
             return Ok(false);
         };
         // a helper session has no asker of its own: it lives as long as the chat that started it
@@ -360,6 +528,33 @@ impl<P: Ports> App<P> {
             .project
             .as_ref()
             .is_none_or(|chat| present(&project, chat.asker).is_ok()))
+    }
+
+    /// Whose account a run in `thread` counts as: the thread's owner, or in a chat of a project the person who asked. The key
+    /// of the chat when nobody is known behind it any more.
+    pub(crate) async fn run_by(&self, thread: &ThreadRecord) -> Result<UserId, AppError> {
+        let (Some(threads), Some(projects), Some(chat)) = (
+            ProjectThreads::parse(&thread.owner),
+            self.cfg.projects.as_ref(),
+            thread.job.project.as_ref(),
+        ) else {
+            return Ok(thread.owner.clone());
+        };
+        let project = projects.find(threads.project()).await?;
+        Ok(project
+            .and_then(|project| {
+                project
+                    .people
+                    .into_iter()
+                    .find(|p| p.id == chat.asker)
+                    .and_then(|p| p.user)
+            })
+            .unwrap_or_else(|| thread.owner.clone()))
+    }
+
+    /// Whether the deployment has shared projects.
+    pub(crate) fn has_projects(&self) -> bool {
+        self.cfg.projects.is_some()
     }
 
     /// The chats of `project` that `person` reads, newest first: the shared ones and their own. Their line is none of them.
@@ -600,10 +795,7 @@ impl<P: Ports> App<P> {
                     continue;
                 };
                 if chat.asker == person && !thread.state.is_terminal() {
-                    let cancel = Input::Cancel {
-                        user: UserId::new(&person.to_string()),
-                    };
-                    self.apply(thread.id, cancel, None, None, None).await?;
+                    self.stop_asker(&thread, person).await?;
                 }
                 if chat.waiting.iter().any(|m| m.person == person) {
                     self.turn_in(thread.id, vec![person], true).await?;
@@ -695,6 +887,16 @@ impl<P: Ports> App<P> {
         for owner in Self::erased_with(project, user) {
             working += self.working_threads(&owner).await?;
         }
+        let me = project
+            .people
+            .iter()
+            .find(|p| p.user.as_ref() == Some(user));
+        if let Some(me) = me {
+            let shared = ProjectThreads::Everyone(project.id).owner();
+            for thread in self.all_threads(&shared).await? {
+                working += usize::from(self.works_for(&thread, me.id).await?);
+            }
+        }
         Ok(working)
     }
 
@@ -708,27 +910,81 @@ impl<P: Ports> App<P> {
         for owner in Self::own_keys(project.id, person) {
             self.erase_threads_of(&owner).await?;
         }
-        let name = person.to_string();
         let shared = ProjectThreads::Everyone(project.id).owner();
-        for thread in self.all_threads(&shared).await? {
-            // the job's own copy of the last question
-            self.turn_in(thread.id, vec![person], true).await?;
-            let mut after = 0;
-            loop {
-                let store = self.ports.store();
-                let page = store.list_events(thread.id, after, LOG_PAGE).await?;
-                let Some(last) = page.last() else { break };
-                after = last.seq;
-                let bare: Vec<_> = page
-                    .iter()
-                    .filter(|event| event.actor.name == name)
-                    .filter_map(|event| Some((event.seq, event.body.without_words()?)))
-                    .collect();
-                if !bare.is_empty() {
-                    store.redact_events(thread.id, &bare).await?;
+        let threads = self.all_threads(&shared).await?;
+        for thread in &threads {
+            // a run of theirs that has not ended yet would write their words again, and holds them meanwhile
+            if self.works_for(thread, person).await? {
+                return Err(ProjectRefusal::Busy.into());
+            }
+        }
+        for thread in threads {
+            self.redact_words(&shared, thread.id, person).await?;
+        }
+        Ok(())
+    }
+
+    /// Whether the agent of `thread` works on what `person` asked, or has something of theirs still to get.
+    async fn works_for(
+        &self,
+        thread: &ThreadRecord,
+        person: ProjectPersonId,
+    ) -> Result<bool, AppError> {
+        let asks = thread
+            .job
+            .project
+            .as_ref()
+            .is_some_and(|chat| chat.asker == person);
+        Ok(asks && (!thread.state.is_terminal() || self.has_unsent_words(thread.id).await?))
+    }
+
+    /// Takes what `person` wrote out of the log of `thread`, out of what was sent to its agent and out of its job, with the
+    /// files no other person's message names.
+    async fn redact_words(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+        person: ProjectPersonId,
+    ) -> Result<(), AppError> {
+        let name = person.to_string();
+        let store = self.ports.store();
+        let mut theirs = BTreeSet::new();
+        let mut others = BTreeSet::new();
+        let mut bare = Vec::new();
+        let mut after = 0;
+        loop {
+            let page = store.list_events(thread, after, LOG_PAGE).await?;
+            let Some(last) = page.last() else { break };
+            after = last.seq;
+            for event in &page {
+                let mine = event.actor.name == name;
+                if let EventBody::UserMessage(said) = &event.body {
+                    let files = if mine { &mut theirs } else { &mut others };
+                    let named = said.parts.iter().filter_map(|part| part.file_sha256());
+                    files.extend(named.map(str::to_owned));
+                }
+                if mine && let Some(body) = event.body.without_words() {
+                    bare.push((event.seq, body));
                 }
             }
         }
+        // The files first: the log is what names them, so a store that fails here is asked again.
+        for sha256 in theirs.difference(&others) {
+            let key = super::person_files::key_of(owner, thread, sha256)?;
+            match self.ports.files().delete(&key).await {
+                Ok(()) | Err(orch_ports::ArtifactError::NotConfigured) => {}
+                Err(error) => return Err(super::person_files::port_error(error)),
+            }
+        }
+        for some in bare.chunks(LOG_PAGE as usize) {
+            store.redact_events(thread, some).await?;
+        }
+        if bare.is_empty() {
+            return Ok(());
+        }
+        // last, so that no reading of the log from before it passes for one of now
+        self.apply(thread, Input::WordsErased { person }, None, None, None)
+            .await?;
         Ok(())
     }
 
@@ -755,12 +1011,18 @@ impl<P: Ports> App<P> {
         Ok(working)
     }
 
-    /// Erases every thread of `project`, or says how many work and erases none.
+    /// Erases every thread of `project`, which is closing: nobody is let into its chats, so none starts. Asks the agents that
+    /// still work to stop.
     ///
     /// # Errors
-    /// [`ProjectRefusal::Busy`] while a chat of it works.
+    /// [`ProjectRefusal::Busy`] while a chat of it works; nothing is erased then, and the caller asks again.
     pub(super) async fn erase_project_threads(&self, project: &Project) -> Result<u64, AppError> {
         if self.working_in(project).await? > 0 {
+            for owner in Self::thread_owners(project) {
+                for thread in self.all_threads(&owner).await? {
+                    self.settle_project_thread(thread.id).await?;
+                }
+            }
             return Err(ProjectRefusal::Busy.into());
         }
         let mut erased = 0;

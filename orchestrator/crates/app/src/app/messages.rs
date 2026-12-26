@@ -287,6 +287,7 @@ impl<P: Ports> App<P> {
             // who speaks in a chat of a project, and whose turn it is, is the application's to say
             | Input::FromPerson { .. }
             | Input::NextWaiting { .. }
+            | Input::WordsErased { .. }
             | Input::LimitStopped(_)
             | Input::Answer { .. }
             // An ask is the thread-tools endpoint's, under the token of the agent that asks, and
@@ -419,7 +420,13 @@ impl<P: Ports> App<P> {
             // cannot name one (MCP), while the job is unfinished, is sent under the job's tier,
             // lowered to the person's cap and the agent's card. The message of a new job is not a
             // continuation: it is resolved like a first one.
-            let continues = !thread.state.is_terminal()
+            // In a chat of a project the job is its asker's: nobody else goes on with their choice.
+            let theirs = match (&seat, &thread.job.project) {
+                (Some(seat), Some(chat)) => chat.asker == seat.me.id,
+                _ => true,
+            };
+            let continues = theirs
+                && !thread.state.is_terminal()
                 && (*origin == Origin::Mcp || thread.state == ThreadState::Blocked);
             let inherited = (tier.is_none() && continues)
                 .then_some(thread.job.tier)

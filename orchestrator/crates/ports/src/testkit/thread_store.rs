@@ -9102,6 +9102,81 @@ pub async fn redacted_events_keep_their_place_and_lose_their_words<S: ThreadStor
     );
 }
 
+/// With the words go the finished rows that hold what was sent to the agent; an open row stays.
+pub async fn a_redaction_takes_the_finished_outbox_rows_of_its_thread<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    let rows = store.list_open_outbox(thread_id(1)).await.unwrap();
+    assert!(!rows.is_empty(), "the seed sends something");
+    store.redact_events(thread_id(1), &[]).await.unwrap();
+    assert_eq!(store.list_open_outbox(thread_id(1)).await.unwrap(), rows);
+    let claimed = store
+        .claim_outbox("w", at(50), LEASE, 10, crate::ClaimOrder::Fair)
+        .await
+        .unwrap();
+    for row in &claimed {
+        let lease = Lease {
+            id: row.id,
+            owner: "w".to_owned(),
+            attempt: row.attempts,
+        };
+        assert!(
+            store
+                .complete_outbox(&lease, OutboxFinal::Delivered, at(51))
+                .await
+                .unwrap()
+        );
+    }
+    store.redact_events(thread_id(1), &[]).await.unwrap();
+    for row in claimed {
+        let left = store.get_outbox(row.id).await.unwrap();
+        assert_eq!(left.is_some(), row.thread_id != thread_id(1));
+    }
+}
+
+/// The threads of projects that work or where a message waits are found, and no person's thread is.
+pub async fn the_unsettled_threads_of_projects_are_found_in_pages<S: ThreadStore>(store: S) {
+    let key = |n: u128| {
+        orch_core::ProjectThreads::Everyone(orch_core::ProjectId(uuid::Uuid::from_u128(n))).owner()
+    };
+    seed(&store, &alice(), 1).await;
+    for n in [2, 3, 4, 5] {
+        seed(&store, &key(1), n).await;
+    }
+    let person = orch_core::ProjectPersonId(uuid::Uuid::from_u128(9));
+    for (n, state, waits) in [
+        (2, ThreadState::Done, false),
+        (3, ThreadState::Done, true),
+        (4, ThreadState::Blocked, false),
+    ] {
+        let thread = store.get_thread(None, thread_id(n)).await.unwrap().unwrap();
+        let mut chat = orch_core::ProjectChat::new(person);
+        if waits {
+            chat.waiting = vec![
+                serde_json::from_value(serde_json::json!({
+                    "person": person, "messageId": "m", "at": at(1), "text": "words"
+                }))
+                .unwrap(),
+            ];
+        }
+        let mut job = thread.job.clone();
+        job.project = Some(Box::new(chat));
+        let mut change = commit(state, Vec::new(), Vec::new());
+        change.job = Some(job);
+        store
+            .commit(thread.id, thread.version, change)
+            .await
+            .unwrap();
+    }
+    let all = store.unsettled_project_threads(None, 10).await.unwrap();
+    assert_eq!(all, [thread_id(3), thread_id(4), thread_id(5)]);
+    let page = store
+        .unsettled_project_threads(Some(thread_id(3)), 1)
+        .await
+        .unwrap();
+    assert_eq!(page, [thread_id(4)]);
+}
+
 /// An account erase takes a person's name off their purge rows and nobody else's; the rows stay.
 pub async fn a_forgotten_purge_owner_is_gone_from_their_rows_only<S: ThreadStore>(store: S) {
     seed(&store, &alice(), 1).await;

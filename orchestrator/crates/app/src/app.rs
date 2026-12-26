@@ -839,7 +839,12 @@ pub fn person_stamp_of(thread: &orch_core::ThreadRecord) -> PersonStamp {
         .job
         .edge_client
         .as_ref()
-        .or(thread.job.thread_edge_client.as_ref());
+        // the one kept for the thread is that of whoever started it: in a chat of a project often another person
+        .or(thread
+            .job
+            .thread_edge_client
+            .as_ref()
+            .filter(|_| thread.job.project.is_none()));
     PersonStamp {
         thread: thread.id,
         sub: thread.owner.as_str().to_owned(),

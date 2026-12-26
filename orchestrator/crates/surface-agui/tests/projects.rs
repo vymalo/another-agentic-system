@@ -143,6 +143,56 @@ impl Class {
         thread["target"]["agentId"].as_str().unwrap().to_owned()
     }
 
+    /// `who` sends a message with `files` (hashes, all text). The agent takes none: only the log matters here.
+    async fn names_files(&self, who: &str, thread: orch_core::ThreadId, files: &[String]) {
+        let person = Principal::of(UserId::new(who));
+        let mut parts = Vec::new();
+        for sha256 in files {
+            let (meta, _) = self
+                .h
+                .app
+                .read_person_file(&person, thread, sha256)
+                .await
+                .unwrap();
+            parts.push(orch_core::MessagePart::File {
+                sha256: sha256.clone(),
+                size: meta.size,
+                media_type: meta.media_type,
+                filename: None,
+            });
+        }
+        let message = orch_core::Input::UserMessage {
+            user: person.user.clone(),
+            text: "echo look".to_owned(),
+            message_id: None,
+            run_id: None,
+            origin: orch_core::Origin::Agui,
+            catalog: None,
+            mentions: Vec::new(),
+            parts,
+            tier: None,
+            tier_cap: None,
+            network: orch_core::NetworkPin::default(),
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+            edge: None,
+        };
+        self.h
+            .app
+            .submit(&person, thread, message, None)
+            .await
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + T;
+        let id = thread.to_string();
+        while !["done", "failed"].contains(&self.h.state(who, &id).await.as_str()) {
+            assert!(tokio::time::Instant::now() < deadline, "it does not end");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }
+
     /// What became of the messages that waited: `(messageId, outcome)`.
     async fn outcomes(&self, who: &str, thread: &str) -> Vec<(String, String)> {
         let events = self.h.events(who, thread).await;
@@ -495,6 +545,28 @@ async fn an_erased_person_leaves_no_words_and_a_deleted_project_no_chats() {
         .all()
         .await;
     class.says(BOB, &own, 1, "echo mine").await.all().await;
+    // two files of Bob's; Alice sends one of them on
+    let id: orch_core::ThreadId = shared.parse().unwrap();
+    let bobs = Principal::of(UserId::new(BOB));
+    let mut kept = Vec::new();
+    for bytes in ["only bob names this", "alice names this too"] {
+        let file = class
+            .h
+            .app
+            .store_person_file(
+                &bobs,
+                id,
+                Some("a.txt"),
+                Some("text/plain"),
+                bytes.as_bytes(),
+            )
+            .await
+            .unwrap();
+        kept.push(file.sha256);
+    }
+    let files = kept.clone();
+    class.names_files(BOB, id, &files).await;
+    class.names_files(ALICE, id, &files[1..]).await;
 
     let bob = Principal::of(UserId::new(BOB));
     class.h.app.erase_account(&bob, BOB, BOB).await.unwrap();
@@ -504,10 +576,37 @@ async fn an_erased_person_leaves_no_words_and_a_deleted_project_no_chats() {
         .filter(|e| e["kind"] == "user_message")
         .map(|e| e["data"]["text"].as_str().unwrap())
         .collect();
-    assert_eq!(said, ["", "echo words of alice"]);
-    let id = own.parse().unwrap();
+    assert_eq!(said, ["", "echo words of alice", "", "echo look"]);
+    // the file only he named is gone, the one Alice sent on is hers too
+    let alice = Principal::of(UserId::new(ALICE));
+    let app = &class.h.app;
+    assert!(app.read_person_file(&alice, id, &kept[0]).await.is_err());
+    assert!(app.read_person_file(&alice, id, &kept[1]).await.is_ok());
+    // what was sent to the agent is a copy of them, and a client that still holds them goes on writing
+    let sent = serde_json::to_string(
+        &class
+            .h
+            .store
+            .outbox_of(id)
+            .iter()
+            .map(|row| &row.payload)
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert!(!sent.contains("secret"), "{sent}");
+    let held = [
+        ("m1", "echo a secret of bob"),
+        ("m2", "echo words of alice"),
+        ("m3", "echo more"),
+    ];
+    let frames = class
+        .h
+        .run("coder", ALICE, &input(&shared, "r3", &held))
+        .await;
+    assert!(!frames.all().await.is_empty());
+    let own = own.parse().unwrap();
     use orch_ports::ThreadStore;
-    assert!(class.h.store.get_thread(None, id).await.unwrap().is_none());
+    assert!(class.h.store.get_thread(None, own).await.unwrap().is_none());
 
     let deleted = class
         .call(ALICE, "DELETE", "?confirm=Class%204b", None)
@@ -519,4 +618,137 @@ async fn an_erased_person_leaves_no_words_and_a_deleted_project_no_chats() {
     );
     let id = shared.parse().unwrap();
     assert!(class.h.store.get_thread(None, id).await.unwrap().is_none());
+}
+
+/// Alice's second message cannot go into the task that runs, so it is the next job. Bob's waits behind it.
+async fn follow_up(class: &Class) -> String {
+    let chat = class.chat(ALICE, "everyone").await;
+    let _open = class.says(ALICE, &chat, 1, "gate wait").await;
+    class.h.wait_state(BOB, &chat, "working").await;
+    let _more = class.says(ALICE, &chat, 2, "echo alice again").await;
+    let _bobs = class.says(BOB, &chat, 3, "echo bob at last").await;
+    assert_eq!(class.listed(BOB).await[0]["waiting"], 1);
+    chat
+}
+
+#[tokio::test]
+async fn a_follow_up_the_agent_could_not_take_runs_as_its_writers_before_anybody_elses() {
+    let class = Class::start().await;
+    let chat = follow_up(&class).await;
+    class.h.agent.release_gate();
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+    let replies = class.replies(BOB, &chat).await;
+    let nth = |words: &str| replies.iter().position(|r| r.contains(words)).unwrap();
+    assert!(nth("alice again") < nth("bob at last"), "{replies:?}");
+    let events = class.h.events(BOB, &chat).await;
+    let place = |found: &dyn Fn(&Value) -> bool| events.iter().position(found).unwrap();
+    let alices =
+        place(&|e| e["kind"] == "artifact" && e["data"].to_string().contains("alice again"));
+    let bobs_turn = place(&|e| e["kind"] == "message_waited");
+    assert!(alices < bobs_turn, "her words did not run in his turn");
+}
+
+#[tokio::test]
+async fn a_stop_drops_the_follow_up_and_the_next_person_has_their_turn() {
+    let class = Class::start().await;
+    let chat = follow_up(&class).await;
+    let stop = format!("/api/threads/{chat}/cancel");
+    assert!(class.h.post_empty(&stop, ALICE).await.status < 300);
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+    let replies = class.replies(BOB, &chat).await;
+    assert!(
+        replies.iter().all(|r| !r.contains("alice again")),
+        "{replies:?}"
+    );
+    assert!(
+        replies.last().unwrap().contains("bob at last"),
+        "{replies:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_pass_starts_and_stops_what_nobody_was_there_to() {
+    let class = Class::start().await;
+    let chat = class.chat(BOB, "everyone").await;
+    class.pledged(0, 2).await;
+    let _waits = class.says(BOB, &chat, 1, "echo later").await;
+    class.h.app.settle_projects().await.unwrap();
+    assert_eq!(class.listed(BOB).await[0]["waiting"], 1, "still paused");
+    // the process that kept the pledge died before it woke the chats
+    class.pledged(7, 3).await;
+    class.h.app.settle_projects().await.unwrap();
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+
+    // and so did the one that removed Bob, before it stopped his run
+    let _run = class.says(BOB, &chat, 2, "slow work").await;
+    class.h.wait_state(BOB, &chat, "working").await;
+    let bob: ProjectPersonId = ProjectPersonId(BOB_ID.parse().unwrap());
+    class
+        .change(move |p| {
+            p.remove(&UserId::new(ALICE), bob, Timestamp::now())
+                .unwrap()
+        })
+        .await;
+    class.h.app.settle_projects().await.unwrap();
+    class.h.wait_state(ALICE, &chat, "cancelled").await;
+}
+
+#[tokio::test]
+async fn a_project_that_closes_lets_nobody_in_and_the_delete_can_be_asked_again() {
+    let class = Class::start().await;
+    let chat = class.chat(BOB, "everyone").await;
+    let _run = class.says(BOB, &chat, 1, "slow work").await;
+    class.h.wait_state(BOB, &chat, "working").await;
+    let delete = "?confirm=Class%204b";
+    let busy = class.call(ALICE, "DELETE", delete, None).await;
+    assert_eq!(busy.problem(409)["code"], "project_busy");
+    assert_eq!(
+        class.h.state(BOB, &chat).await,
+        "working",
+        "nothing was touched"
+    );
+
+    // a delete that closed it and then met a chat that had just begun
+    class.change(|p| p.closing = true).await;
+    assert_eq!(class.call(ALICE, "DELETE", delete, None).await.status, 409);
+    let body = input(&chat, "r2", &[("m2", "echo again")]);
+    assert_eq!(class.h.refused("coder", Some(BOB), &body).await.status, 404);
+    let deadline = tokio::time::Instant::now() + T;
+    while class.call(ALICE, "DELETE", delete, None).await.status >= 300 {
+        assert!(tokio::time::Instant::now() < deadline, "still busy");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    use orch_ports::ThreadStore;
+    let id = chat.parse().unwrap();
+    assert!(class.h.store.get_thread(None, id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_message_that_waits_takes_nobody_elses_tier() {
+    use orch_ports::ThreadStore;
+    let class = Class::start().await;
+    class.h.agent.set_access_tier(
+        "coder",
+        orch_core::TierOffer::from_params(
+            &json!({"tiers": ["plan", "edits", "bypass"], "default": "plan"}),
+        ),
+    );
+    let chat = class.chat(ALICE, "everyone").await;
+    let body = input_with(
+        &chat,
+        "r1",
+        &[("m1", "ask me")],
+        json!({"forwardedProps": {"vymalo.tier": "bypass"}}),
+    );
+    class.h.run("coder", ALICE, &body).await.through_run().await;
+    class.h.wait_state(BOB, &chat, "blocked").await;
+    let _waits = class.says(BOB, &chat, 2, "echo mine").await;
+    let id = chat.parse().unwrap();
+    let kept = class.h.store.get_thread(None, id).await.unwrap().unwrap();
+    assert_eq!(kept.job.tier, Some(orch_core::AccessTier::Bypass));
+    let waiting = &kept.job.project.as_ref().unwrap().waiting[0];
+    assert_ne!(waiting.tier, kept.job.tier);
 }

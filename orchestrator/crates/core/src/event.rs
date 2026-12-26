@@ -933,6 +933,20 @@ impl EventBody {
                     ..answered.clone()
                 }))
             }
+            // the reason of a refusal is typed by the person
+            EventBody::ToolApprovalAnswered(answered)
+                if matches!(
+                    answered.decision,
+                    crate::ToolApprovalDecision::Refuse { reason: Some(_) }
+                ) =>
+            {
+                Some(EventBody::ToolApprovalAnswered(
+                    crate::ToolApprovalAnswered {
+                        decision: crate::ToolApprovalDecision::Refuse { reason: None },
+                        ..answered.clone()
+                    },
+                ))
+            }
             _ => None,
         }
     }

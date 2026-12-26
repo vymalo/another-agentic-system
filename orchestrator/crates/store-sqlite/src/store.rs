@@ -2309,8 +2309,37 @@ impl ThreadStore for SqliteStore {
                         )?;
                     }
                 }
-                Ok(())
+                exec(
+                    tx,
+                    "DELETE FROM outbox WHERE thread_id = ?1 AND status NOT IN ('pending', 'inflight')",
+                    &[&id],
+                )
+                .map(|_| ())
             })
+        })
+        .await
+    }
+
+    async fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        let after = after.map_or_else(String::new, |id| id.0.to_string());
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id FROM threads WHERE owner LIKE 'project:%' AND id > ?1 \
+                   AND (state IN ('queued', 'working', 'blocked', 'verifying') \
+                        OR coalesce(json_array_length(job, '$.project.waiting'), 0) > 0) \
+                 ORDER BY id LIMIT ?2",
+                &[&after, &i64::from(limit)],
+                |row| {
+                    Ok(ThreadId(parse_id(
+                        &row.get::<_, String>(0).map_err(store_err)?,
+                    )?))
+                },
+            )
         })
         .await
     }

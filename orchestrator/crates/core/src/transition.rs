@@ -860,8 +860,14 @@ pub enum Input {
         gone: Vec<crate::ProjectPersonId>,
         /// Now, from the caller's clock.
         now: jiff::Timestamp,
-        /// The project is paused: nothing starts.
+        /// The project is paused, or words of the last asker are still on their way: nothing starts.
         held: bool,
+    },
+    /// The words of `person` were taken out of the log of a project's chat, because their account is erased. The caller has
+    /// seen that nothing of theirs runs.
+    WordsErased {
+        /// Who, in the project.
+        person: crate::ProjectPersonId,
     },
     /// A running job reached the person's token allowance, read at a safe point (between two model calls)
     /// by the dispatcher. The job is stopped as the person's Stop stops it: the reason is logged, and the
@@ -894,6 +900,7 @@ impl Input {
             Input::LimitStopped(_) => "limit stop",
             Input::FromPerson { .. } => "input of a project's person",
             Input::NextWaiting { .. } => "next waiting message",
+            Input::WordsErased { .. } => "erased words",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
             Input::TeamDecided { .. } => "team decision",
@@ -1346,6 +1353,10 @@ pub enum TransitionError {
     /// Nothing was written; the person sends it again once one has had its turn.
     #[error("too many messages are waiting in this chat; send this one again later")]
     TooManyWaiting,
+    /// The project is paused, so the agent does not go on with what it asked: an approval and a card are answered once the
+    /// owner's pledge counts again. Nothing was written.
+    #[error("this project is paused; answer again once its owner has signed a pledge")]
+    ProjectPaused,
     /// A message, a steer or a Stop & send while the agent holds a tool call for the person's
     /// yes (`approvals/v1`, ADR 0135): the client showed the ask as buttons, so words are never
     /// read as the answer. Nothing was written; the person answers the call (or stops the job).
@@ -1390,6 +1401,7 @@ impl Classify for TransitionError {
             | TransitionError::ApprovalNotOpen { .. }
             | TransitionError::NotTheAsker
             | TransitionError::TooManyWaiting
+            | TransitionError::ProjectPaused
             | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
             TransitionError::TextTooLong { .. }
             | TransitionError::SessionClosesOnStop
@@ -2745,6 +2757,10 @@ fn decide(
         }
         Input::NextWaiting { gone, now, held } => {
             Ok(project_turns::next_waiting(state, job, gone, *now, *held))
+        }
+        Input::WordsErased { person } => {
+            project_turns::words_erased(state, job, *person);
+            Ok((state, vec![]))
         }
         Input::LimitStopped(facts) => match state {
             // Stopped as the person's Stop stops it: the task is asked to cancel, and the thread ends
@@ -4560,6 +4576,7 @@ mod tests {
                 | TransitionError::ApprovalNotOpen { .. }
                 | TransitionError::NotTheAsker
                 | TransitionError::TooManyWaiting
+                | TransitionError::ProjectPaused
                 | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
                 TransitionError::TextTooLong { .. }
                 | TransitionError::SessionClosesOnStop

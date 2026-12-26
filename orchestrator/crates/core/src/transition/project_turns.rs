@@ -44,6 +44,9 @@ pub(super) fn from_person(
         {
             Err(TransitionError::NotTheAsker)
         }
+        Input::UiAction { .. } | Input::Approval { .. } if held => {
+            Err(TransitionError::ProjectPaused)
+        }
         Input::UserMessage { .. } | Input::StopAndSend { .. } => {
             let free = state.is_terminal() && chat.waiting.is_empty();
             if !held && (free || (asks && !state.is_terminal())) {
@@ -52,6 +55,12 @@ pub(super) fn from_person(
             }
             // a paused project keeps the answer to what the agent asked, for the job that asked it
             let answers = asks && state == ThreadState::Blocked;
+            // words are never the answer to a tool call that waits for a yes (ADR 0135), now or at their turn
+            if answers && let Some(call_id) = &job.approval.open {
+                return Err(TransitionError::ApprovalPending {
+                    call_id: call_id.clone(),
+                });
+            }
             wait(job, person, at, answers, message, terms).map(|cmds| (state, cmds))
         }
         _ => decide(state, job, input),
@@ -111,15 +120,15 @@ fn wait(
     let Some(chat) = &mut job.project else {
         return Ok(cmds);
     };
+    let parts = parts_of(message).to_vec();
     // without an id of its own nobody could be told what became of it
     let id = message_id
         .clone()
         .or_else(|| run_id.clone())
         .unwrap_or_else(|| format!("waiting-{person}-{}", at.as_microsecond()));
-    if !chat.has_room(text) {
+    if !chat.has_room(text, &parts, mentions) {
         return Err(TransitionError::TooManyWaiting);
     }
-    let parts = parts_of(message).to_vec();
     let none = RunTerms::default();
     let terms = terms.unwrap_or(&none);
     chat.waiting.push(WaitingMessage {
@@ -251,6 +260,12 @@ pub(super) fn next_waiting(
         return (state, cmds);
     };
     chat.asker = message.person;
+    if state.is_terminal() {
+        // the job that asked is over: what answered it is a message like the others from now on
+        for message in &mut chat.waiting {
+            message.answers = false;
+        }
+    }
     cmds.push(waited(&message, WaitingOutcome::Started));
     if state.is_terminal() {
         *job = job.next();
@@ -294,6 +309,21 @@ pub(super) fn next_waiting(
         subject: message.subject,
     });
     (ThreadState::Queued, cmds)
+}
+
+/// Forgets what the job kept of the last question of `person`, whose words are out of the log now
+/// ([`Input::WordsErased`]). The count says to whoever kept a reading of the log that it changed.
+pub(super) fn words_erased(state: ThreadState, job: &mut Job, person: ProjectPersonId) {
+    let Some(chat) = &mut job.project else {
+        return;
+    };
+    chat.erased = chat.erased.saturating_add(1);
+    chat.waiting.retain(|message| message.person != person);
+    if chat.asker == person && state.is_terminal() {
+        job.task = None;
+        job.signed_prompt = None;
+        job.edge_client = None;
+    }
 }
 
 #[cfg(test)]
@@ -560,6 +590,83 @@ mod tests {
             ]
         );
         assert!(s.job.project.unwrap().waiting.is_empty());
+    }
+
+    #[test]
+    fn a_paused_project_answers_no_tool_call_and_words_never_do() {
+        let mut held = chat(ThreadState::Blocked);
+        held.job.approval.open = Some("call-1".to_owned());
+        let yes = Input::Approval {
+            user: UserId::new("x"),
+            call_id: "call-1".to_owned(),
+            decision: crate::ToolApprovalDecision::Allow,
+            tier: None,
+            tier_cap: None,
+            network: crate::NetworkPin::default(),
+        };
+        assert_eq!(
+            transition(&held, &from(ANN, 0, true, yes.clone())).unwrap_err(),
+            TransitionError::ProjectPaused
+        );
+        for paused in [true, false] {
+            assert_eq!(
+                transition(&held, &from(ANN, 0, paused, message(ANN, "a2"))).unwrap_err(),
+                TransitionError::ApprovalPending {
+                    call_id: "call-1".to_owned()
+                },
+            );
+        }
+        // what somebody else says waits all the same, and the call stays open
+        let (s, _) = transition(&held, &from(BEN, 0, true, message(BEN, "b1"))).unwrap();
+        assert_eq!(s.job.approval.open.as_deref(), Some("call-1"));
+        assert!(transition(&s, &from(ANN, 0, false, yes)).is_ok());
+    }
+
+    #[test]
+    fn an_answer_whose_job_was_stopped_is_a_message_like_the_others() {
+        let blocked = chat(ThreadState::Blocked);
+        let (s, _) = transition(&blocked, &from(BEN, 0, false, message(BEN, "b1"))).unwrap();
+        let (s, _) = transition(&s, &from(ANN, 0, true, message(ANN, "a2"))).unwrap();
+        let stopped = Snapshot {
+            state: ThreadState::Cancelled,
+            ..s
+        };
+        let (s, _) = transition(&stopped, &next(1)).unwrap();
+        let project = s.job.project.as_ref().unwrap();
+        assert_eq!(project.asker, BEN);
+        assert!(!project.waiting[0].answers);
+        assert!(!may_start(ThreadState::Blocked, &s.job));
+    }
+
+    #[test]
+    fn erased_words_leave_nothing_in_the_job() {
+        let done = chat(ThreadState::Working);
+        let (mut s, _) = transition(&done, &from(BEN, 0, false, message(BEN, "b1"))).unwrap();
+        s.state = ThreadState::Done;
+        s.job.task = Some("words".to_owned());
+        s.job.signed_prompt = Some(crate::SignedPrompt::new("s".to_owned(), "a".repeat(43)));
+        let (kept, _) = transition(&s, &Input::WordsErased { person: BEN }).unwrap();
+        assert_eq!(kept.job.task.as_deref(), Some("words"), "Ann asked that");
+        let project = kept.job.project.as_ref().unwrap();
+        assert_eq!((project.erased, project.waiting.len()), (1, 0));
+        let (s, cmds) = transition(&kept, &Input::WordsErased { person: ANN }).unwrap();
+        assert!(cmds.is_empty() && s.job.task.is_none() && s.job.signed_prompt.is_none());
+        assert_eq!(s.job.project.unwrap().erased, 2);
+    }
+
+    #[test]
+    fn data_and_mentions_take_room_too() {
+        let mut big = message(BEN, "b1");
+        if let Input::UserMessage { parts, .. } = &mut big {
+            *parts = vec![crate::MessagePart::Data {
+                media_type: "application/json".to_owned(),
+                data: serde_json::json!({"x": "y".repeat(crate::MAX_WAITING_BYTES)}),
+            }];
+        }
+        assert_eq!(
+            transition(&chat(ThreadState::Working), &from(BEN, 0, false, big)).unwrap_err(),
+            TransitionError::TooManyWaiting
+        );
     }
 
     #[test]

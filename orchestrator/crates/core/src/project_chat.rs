@@ -17,7 +17,7 @@ use crate::{
 
 /// The most messages that wait in one chat.
 pub const MAX_WAITING_MESSAGES: usize = 20;
-/// The most bytes of text that wait in one chat, all messages together.
+/// The most bytes that wait in one chat, all messages together: their text, data and mentions.
 pub const MAX_WAITING_BYTES: usize = 256 * 1024;
 /// How long a message waits before its writer must send it again: a prompt signature lasts as long.
 pub const WAITING_FOR: SignedDuration = SignedDuration::from_hours(24);
@@ -149,6 +149,15 @@ pub struct ProjectChat {
     /// What the others sent meanwhile, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<WaitingMessage>,
+    /// How often words were taken out of the log of this chat (an account erase): a reading of the log kept from before is
+    /// not one of the log now.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub erased: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl ProjectChat {
@@ -158,15 +167,28 @@ impl ProjectChat {
             started_by: person,
             asker: person,
             waiting: Vec::new(),
+            erased: 0,
         }
     }
 
-    /// Whether one more message with `text` fits.
-    pub(crate) fn has_room(&self, text: &str) -> bool {
-        let held: usize = self.waiting.iter().map(|m| m.text.len()).sum();
+    /// Whether one more message fits.
+    pub(crate) fn has_room(&self, text: &str, parts: &[MessagePart], mentions: &[Mention]) -> bool {
+        let held: usize = self
+            .waiting
+            .iter()
+            .map(|m| bytes_of(&m.text, &m.parts, &m.mentions))
+            .sum();
         self.waiting.len() < MAX_WAITING_MESSAGES
-            && held.saturating_add(text.len()) <= MAX_WAITING_BYTES
+            && held.saturating_add(bytes_of(text, parts, mentions)) <= MAX_WAITING_BYTES
     }
+}
+
+/// What a message takes of the room: its words, its files' names and its data.
+fn bytes_of(text: &str, parts: &[MessagePart], mentions: &[Mention]) -> usize {
+    let written = |json: serde_json::Result<Vec<u8>>| json.map_or(usize::MAX, |bytes| bytes.len());
+    text.len()
+        .saturating_add(written(serde_json::to_vec(parts)))
+        .saturating_add(written(serde_json::to_vec(mentions)))
 }
 
 /// A message that waits for its turn: what its writer sent, whole, so that it starts as if they had sent it then.

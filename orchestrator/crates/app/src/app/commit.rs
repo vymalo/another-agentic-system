@@ -600,6 +600,7 @@ impl<P: Ports> App<P> {
                     events: Vec::new(),
                 });
             };
+            let input = self.behind_unsent_words(&record, input).await?;
             // On each attempt, against the thread as it is now: a person's servers that another
             // writer attached or detached meanwhile are decided again.
             let mut snapshot = record.snapshot();
@@ -621,8 +622,10 @@ impl<P: Ports> App<P> {
                     // The same request twice at once: the first committed while this one was on
                     // its way, so the core now sees a held message and would refuse its own
                     // repeat. A recorded key says it is a repeat, which is answered as one.
-                    if refused == TransitionError::StopPending
-                        && self.is_replay_of_key(thread, key.as_deref()).await?
+                    if matches!(
+                        refused,
+                        TransitionError::StopPending | TransitionError::TooManyWaiting
+                    ) && self.is_replay_of_key(thread, key.as_deref()).await?
                     {
                         return Ok(ApplyOutcome::Duplicate);
                     }
@@ -632,7 +635,7 @@ impl<P: Ports> App<P> {
             cmds.extend(more);
             // The agent of a project's chat is free: the next message that waits starts in this very commit, so no chat rests
             // while somebody waits in it (ADR 0139).
-            if let Some(waiting) = self.next_waiting(&record.owner, &next).await? {
+            if let Some(waiting) = self.next_waiting(thread, &record.owner, &next).await? {
                 let (after, more) = transition(&next, &waiting)?;
                 next = after;
                 cmds.extend(more);

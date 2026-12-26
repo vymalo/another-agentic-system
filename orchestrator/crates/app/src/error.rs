@@ -423,6 +423,9 @@ impl From<TransitionError> for AppError {
             e @ TransitionError::TooManyWaiting => {
                 AppError::blocked("too_many_waiting", e.to_string())
             }
+            e @ TransitionError::ProjectPaused => {
+                AppError::blocked("project_paused", e.to_string())
+            }
             other => AppError::Transition(other),
         }
     }

@@ -227,18 +227,22 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         who: &impl Requester,
     ) -> Result<(), AppError> {
+        self.check_block_as(access, who.user()).await
+    }
+
+    /// [`check_block`](Self::check_block) for a caller that holds the access and not who asked for it.
+    pub(super) async fn check_block_of(&self, access: &Access<'_>) -> Result<(), AppError> {
+        self.check_block_as(access, access.user()).await
+    }
+
+    async fn check_block_as(&self, access: &Access<'_>, user: &UserId) -> Result<(), AppError> {
         let Some(settings) = self.cfg.kill_switch.as_ref() else {
             return Ok(());
         };
         if access.has(Permission::Admin) {
             return Ok(());
         }
-        if settings
-            .store
-            .is_blocked(who.user())
-            .await
-            .map_err(store_error)?
-        {
+        if settings.store.is_blocked(user).await.map_err(store_error)? {
             Err(AppError::Block(BlockRefusal::Blocked))
         } else {
             Ok(())

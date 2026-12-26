@@ -522,6 +522,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::Unattended { .. }
         | Input::FromPerson { .. }
         | Input::NextWaiting { .. }
+        | Input::WordsErased { .. }
         | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::CommentChanged { .. }
@@ -633,6 +634,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::Unattended { .. }
         | Input::FromPerson { .. }
         | Input::NextWaiting { .. }
+        | Input::WordsErased { .. }
         | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::CommentChanged { .. }

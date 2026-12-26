@@ -48,7 +48,11 @@ fn account_of(user: &UserId) -> AccountSegment {
 }
 
 /// The key of file `sha256` in `thread` for `user`, or the refusal for a hash that is not one.
-fn key_of(user: &UserId, thread: ThreadId, sha256: &str) -> Result<PersonFileKey, AppError> {
+pub(super) fn key_of(
+    user: &UserId,
+    thread: ThreadId,
+    sha256: &str,
+) -> Result<PersonFileKey, AppError> {
     let id = FileId::parse(&format!("file-{thread}-{sha256}")).map_err(|_| {
         AppError::Invalid("a file's hash is 64 lowercase hexadecimal digits".into())
     })?;
@@ -60,7 +64,7 @@ fn key_of(user: &UserId, thread: ThreadId, sha256: &str) -> Result<PersonFileKey
 const NOT_YOUR_FILE: &str = "a file the message names is not one of your files for this thread";
 
 /// What the port's own errors mean to a caller: no store is a refusal, the rest are the store's.
-fn port_error(error: ArtifactError) -> AppError {
+pub(super) fn port_error(error: ArtifactError) -> AppError {
     match error {
         ArtifactError::NotConfigured => AttachmentRefusal::NoStore.into(),
         other => other.into(),
