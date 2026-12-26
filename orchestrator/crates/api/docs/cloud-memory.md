@@ -4,7 +4,7 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 ## Cloud agents (ADR 0131): `src/cloud_agents.rs`, `tests/cloud_agents.rs`
 
-`listMyCloudAgents`, `getCloudAgentOffer`, `createCloudAgent`, `updateCloudAgent`, `deleteCloudAgent`. Create, update and delete run in their own task. `AppError::CloudAgent`:
+`listMyCloudAgents`, `getCloudAgentOffer`, `createCloudAgent`, `updateCloudAgent`, `deleteCloudAgent`. Create, update and delete run in their own task. An agent always carries `toolBindings` and each skill's `files`, empty ones too: the installed apps can't read a list without them. `AppError::CloudAgent`:
 
 - 404 `cloud_agents_off`, `cloud_agent_not_found`.
 - 422 `cloud_agent_invalid` with `field` and `rule` (`empty`, `too_long`, `control_character`, `line_break`, `not_offered`, `too_many`, `format`, `duplicate`, `frontmatter`). `frontmatter`: the instructions or a skill's text open a `---` block. A skill's field is `skills[<index>].name`, `.description`, `.text` or `.files[<path>]`. A body may hold twice the offer's `maxTotalBytes` of skills; the offer answers `skills: {maxSkills, maxSkillBytes, maxTotalBytes}`.
