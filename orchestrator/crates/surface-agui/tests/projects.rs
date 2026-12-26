@@ -242,8 +242,9 @@ async fn a_shared_chat_is_everybodys_and_an_own_one_is_one_persons() {
             .map(|t| t["id"].as_str().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(ids(class.listed(ALICE).await), [shared.clone()]);
-    assert_eq!(ids(class.listed(CLEO).await), [shared.clone()]);
+    let only_shared = std::slice::from_ref(&shared);
+    assert_eq!(ids(class.listed(ALICE).await), only_shared);
+    assert_eq!(ids(class.listed(CLEO).await), only_shared);
     assert_eq!(ids(class.listed(BOB).await), [own.clone(), shared.clone()]);
     assert_eq!(class.listed(BOB).await[0]["startedBy"], BOB_ID);
 

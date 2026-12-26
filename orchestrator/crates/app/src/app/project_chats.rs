@@ -334,6 +334,9 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         thread: ThreadId,
     ) -> Result<(), AppError> {
+        if !self.has_projects() {
+            return Ok(());
+        }
         let (record, seat) = self.writable(&self.access(who), thread).await?;
         let asker = record.job.project.as_ref().map(|chat| chat.asker);
         match seat {
