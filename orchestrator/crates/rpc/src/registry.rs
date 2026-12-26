@@ -372,6 +372,8 @@ pub mod identity_table {
         unary list_my_lessons = "listMyLessons" Get "/api/me/lessons" query ["place", "placeId", "search", "cursor", "limit"] headers [] body false;
         unary forget_my_lesson = "forgetMyLesson" Delete "/api/me/lessons/{lessonId}" query ["place", "placeId"] headers [] body false;
         unary forget_my_lessons = "forgetMyLessons" Delete "/api/me/lessons" query ["place", "placeId"] headers [] body false;
+        unary get_my_learning = "getMyLearning" Get "/api/me/learning" query [] headers [] body false;
+        unary put_my_learning = "putMyLearning" Put "/api/me/learning" query [] headers [] body true;
         unary put_thread_memory = "putThreadMemory" Put "/api/threads/{threadId}/memory" query [] headers [] body true;
     }
 }

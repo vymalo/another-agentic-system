@@ -162,3 +162,19 @@ mutation procedure forgetMyLesson(lessonId: String, place: String, placeId: Stri
 // DELETE /api/me/lessons: every one of the place that the person may delete.
 mutation procedure forgetMyLessons(place: String, placeId: String?): LessonsForgotten
   @allow(auth() != null)
+
+/// Where agents may keep what they learn with the caller: with an agent that writes code, with a cloud agent a person made, and in
+/// any other thread. Until the person sets it: `{coding: true, agents: true, chats: false}`.
+type Learning {
+  coding Boolean
+  agents Boolean
+  chats Boolean
+}
+
+// GET /api/me/learning (`docs/api/memory-v1/learning.md`). 403 for an API key; 404 `memory_disabled`.
+procedure getMyLearning(): Learning
+  @allow(auth() != null)
+
+// PUT /api/me/learning: all three at once, from the next message on. What agents learned already stays.
+mutation procedure putMyLearning(body: Learning): Learning
+  @allow(auth() != null)

@@ -38,8 +38,8 @@ use crate::sql::{Tx, query, query_as, query_scalar};
 use crate::store::PgStore;
 use orch_core::{ErrorClass, ThreadId, Timestamp, UserId};
 use orch_core::{
-    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note,
-    ReadInput, ReadResult, SaveInput,
+    ForgetInput, Grant, Learning, MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemorySettings,
+    Note, ReadInput, ReadResult, SaveInput,
 };
 use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 use uuid::Uuid;
@@ -327,11 +327,48 @@ impl MemoryNoteStore for PgStore {
         Ok(())
     }
 
+    async fn memory_learning(&self, owner: &UserId) -> Result<Learning, MemoryNoteStoreError> {
+        let row: Option<(bool, bool, bool)> =
+            query_as("SELECT coding, agents, chats FROM user_memory_learning WHERE owner = $1")
+                .bind(owner.as_str())
+                .fetch_optional(self.pool())
+                .await
+                .map_err(db_err)?;
+        Ok(
+            row.map_or_else(Learning::default, |(coding, agents, chats)| Learning {
+                coding,
+                agents,
+                chats,
+            }),
+        )
+    }
+
+    async fn set_memory_learning(
+        &self,
+        owner: &UserId,
+        learning: Learning,
+    ) -> Result<(), MemoryNoteStoreError> {
+        query(
+            "INSERT INTO user_memory_learning (owner, coding, agents, chats) \
+             VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (owner) DO UPDATE \
+               SET coding = EXCLUDED.coding, agents = EXCLUDED.agents, chats = EXCLUDED.chats",
+        )
+        .bind(owner.as_str())
+        .bind(learning.coding)
+        .bind(learning.agents)
+        .bind(learning.chats)
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(())
+    }
+
     async fn delete_all_for(&self, owner: &UserId) -> Result<MemoryErased, MemoryNoteStoreError> {
         // One transaction, and the owner's lock first: a save of this person either lands before the
         // erase (and its row goes with it) or waits for it and is the save of a person with no
-        // memory, so no note is inserted into a half-erased account. Both tables go; another
-        // person's rows are not named by either statement.
+        // memory, so no note is inserted into a half-erased account. All three tables go; another
+        // person's rows are not named by any statement.
         let mut tx = self.begin_memory_write().await?;
         let locked = query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
             .bind(MEMORY_OWNER_LOCK_CLASS)
@@ -364,8 +401,23 @@ impl MemoryNoteStore for PgStore {
                 return Err(db_err(err));
             }
         };
+        let learning = query("DELETE FROM user_memory_learning WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        let learning = match learning {
+            Ok(done) => done.rows_affected(),
+            Err(err) => {
+                abandon(tx).await;
+                return Err(db_err(err));
+            }
+        };
         tx.commit().await.map_err(db_err)?;
-        Ok(MemoryErased { notes, grants })
+        Ok(MemoryErased {
+            notes,
+            grants,
+            learning,
+        })
     }
 }
 

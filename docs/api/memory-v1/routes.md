@@ -12,7 +12,7 @@ Part of [A person's memory (v1)](../memory-v1.md). Each procedure stands for one
 | `putMyMemorySettings` | `PUT /api/me/memory-settings` | Change one agent's `read` and `write`: `{agent, read, write}`. |
 | `putThreadMemory` | `PUT /api/threads/{threadId}/memory` | Turn one thread's switch: `{on}`, answered as it is after. |
 
-The four calls for [what agents learned](lessons.md) are on their own page.
+The calls for [what agents learned](lessons.md) and [where they learn](learning.md) are on their own pages.
 
 The switch changes a thread, so it takes `thread.write` and the thread's owner. The others need no permission: they are the person's own data ([ADR 0039](../../architecture/09-architecture-decisions.md)), as `/api/me/prompts`. The owner is the signed-in caller, never a request member.
 

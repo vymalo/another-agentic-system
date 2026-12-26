@@ -158,8 +158,8 @@ pub use gate::{
     verifier_context,
 };
 pub use identity::{
-    IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, ProjectClaim,
-    ProjectMemory,
+    IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, PersonMemory,
+    ProjectClaim, ProjectMemory,
 };
 pub use ids::{
     AccountId, AccountIdError, AgentId, MAX_ACCOUNT_ID_LEN, MAX_AGENT_ID_LEN, ThreadId, UserId,
@@ -179,10 +179,10 @@ pub use locale::{
     LOCALE_EXTENSION, LocaleError, LocaleHint, LocaleListing, LocaleOffer, MAX_LOCALE_LEN,
 };
 pub use memory::{
-    ForgetInput, Grant, InvalidSettings, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES,
-    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemoryNotedData, MemorySettings,
-    MemorySwitchedData, MemoryTool, Note, NoteChange, ReadInput, ReadResult, Refusal, SaveInput,
-    ThreadSwitch, check_call, listed, switched_by,
+    ForgetInput, Grant, InvalidSettings, Learning, LearningPlace, MAX_MEMORY_AGENTS,
+    MAX_NOTE_BYTES, MAX_NOTES, MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError,
+    MemoryNotedData, MemorySettings, MemorySwitchedData, MemoryTool, Note, NoteChange, ReadInput,
+    ReadResult, Refusal, SaveInput, ThreadSwitch, check_call, listed, switched_by,
 };
 pub use mention::{MAX_MENTION_LABEL_UNITS, MAX_MENTIONS, Mention, utf16_len};
 pub use mission::{

@@ -144,7 +144,7 @@ impl IdentityIssuer {
     /// `links` is written only when `with_links` is true (the card asks and the deployment names
     /// the agent: the caller decided) **and** the grant carries a link.
     /// `project` is written whenever the grant carries one: the caller asks for no assertion when the
-    /// agent does not read the claim.
+    /// agent does not read the claim. So is `memory`: the caller takes it out of the grant for such an agent.
     ///
     /// # Errors
     /// [`MintError`]: a grant whose fields disagree is never minted.
@@ -187,6 +187,7 @@ impl IdentityIssuer {
             exp,
             links,
             project: grant.project,
+            memory: grant.memory,
         };
         let token = mint(self.keys.current(), &claims)?;
         let expires_at = Timestamp::from_second(exp).map_err(|_| MintError::NotWellFormed)?;

@@ -20,5 +20,6 @@ Memory is **tools, not context**: no note goes into a prompt. An agent reaches o
 - [The switch and the grants](memory-v1/switch-and-grants.md).
 - [The three tools](memory-v1/tools.md) and [their errors and logs](memory-v1/errors.md).
 - [The routes](memory-v1/routes.md) and [what they do](memory-v1/m1.md).
+- [Where agents learn](memory-v1/learning.md): the person's switches, and how an agent hears of them.
 - [What agents learned](memory-v1/lessons.md): the lessons agents keep themselves, read and deleted by the person.
 - [Vectors and limits](memory-v1/vectors-and-limits.md).

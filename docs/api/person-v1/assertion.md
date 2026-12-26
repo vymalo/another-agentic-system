@@ -13,6 +13,7 @@ Part of [A2A extension: identity (v1)](../person-v1.md). A compact JWS with head
 | `iat`, `exp` | Seconds since the epoch. `exp - iat` is `person.assertionTtlSecs`, 300 by default |
 | `links` | Optional: only `links.github` |
 | `project` | Optional: [the project](project.md) the message belongs to |
+| `memory` | Optional, never beside `project`: [what the run may do](../memory-v1/learning.md#the-claim) with the agent's memory of the person |
 
 An agent accepts an assertion from 30 s before `iat` to 29 s after `exp`, remembers `jti` until then and refuses a second use.
 

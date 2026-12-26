@@ -8,8 +8,11 @@ mod support;
 
 use std::time::Duration;
 
-use orch_app::{AppConfig, IdentitySettings};
-use orch_core::{AgentId, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, ThreadState};
+use orch_app::{AppConfig, Creation, IdentitySettings, Inbound, NewThread, PersonMemorySettings};
+use orch_core::{
+    AgentId, IdentityClaim, IdentityGrant, IdentityPolicy, Learning, LinkClaim, PersonMemory,
+    ThreadId, ThreadState,
+};
 use orch_ports::memory::{Call, MemoryAccountLinks};
 use orch_ports::{AccountLinks, ExternalId, ExternalLogin, LinkProvider, ThreadStore};
 use support::*;
@@ -205,5 +208,60 @@ async fn a_store_that_fails_fails_the_send_and_never_says_unlinked() {
         grants(&w).iter().flatten().all(|g| g.github.is_some()),
         "no send went out with the link missing"
     );
+    run.shutdown().await;
+}
+
+/// The word of the last message sent, about the agent's memory of the person.
+fn told(w: &World) -> Option<PersonMemory> {
+    grants(w).pop().unwrap().unwrap().memory
+}
+
+#[tokio::test]
+async fn an_agent_is_told_what_the_person_switched_on_where_it_works() {
+    let w = World::new();
+    let app = w.app_with(AppConfig {
+        memory: Some(PersonMemorySettings::new(w.store.clone())),
+        ..config(Some(IdentitySettings::new(named())))
+    });
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let says = async |text: &str| {
+        let t = create(&app, &alice(), "plain", text).await;
+        wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+        told(&w)
+    };
+    // an agent of the deployment's own list: an ordinary chat, where learning starts off
+    assert_eq!(
+        app.my_learning(&alice()).await.unwrap(),
+        Learning::default()
+    );
+    assert_eq!(says("echo 1").await, Some(PersonMemory::Read));
+    let everywhere = Learning {
+        coding: true,
+        agents: true,
+        chats: true,
+    };
+    app.set_my_learning(&alice(), everywhere).await.unwrap();
+    assert_eq!(says("echo 2").await, Some(PersonMemory::Write));
+    let created = app
+        .create_thread_as(
+            &alice(),
+            ThreadId(uuid::Uuid::now_v7()),
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "echo 3".into(),
+            },
+            Inbound {
+                temporary: true,
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+    let Creation::Created { thread, .. } = created else {
+        panic!("the thread was not created");
+    };
+    wait_state(&app, &alice(), thread.id, ThreadState::Done).await;
+    assert_eq!(told(&w), Some(PersonMemory::None), "nothing of it is kept");
     run.shutdown().await;
 }

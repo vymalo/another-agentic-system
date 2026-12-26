@@ -1142,6 +1142,7 @@ macro_rules! memory_note_store_conformance {
             a_grant_round_trips_and_replaces
             another_person_never_reads_edits_or_deletes_a_note
             another_persons_grants_are_not_mine
+            where_agents_learn_is_kept_for_each_person
             a_read_is_newest_first_and_cut_at_the_limit the_limit_is_clamped
             a_query_is_a_case_insensitive_substring forgetting_is_idempotent
             an_id_the_person_holds_is_exists at_most_two_hundred_per_person

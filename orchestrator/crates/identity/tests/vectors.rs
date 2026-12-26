@@ -13,8 +13,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
 use orch_core::{
-    AgentId, IdentityGrant, LinkClaim, ProjectClaim, ProjectId, ProjectMemory, ProjectRole,
-    ThreadId, UserId,
+    AgentId, IdentityGrant, LinkClaim, PersonMemory, ProjectClaim, ProjectId, ProjectMemory,
+    ProjectRole, ThreadId, UserId,
 };
 use orch_identity::{
     AssertionError, Expect, IdentityIssuer, IdentityKeys, JwksError, KeyError, PublicKeys,
@@ -228,6 +228,38 @@ fn a_message_of_a_project_says_the_project_the_role_and_what_the_memory_is_for()
         )),
         "{body}"
     );
+}
+
+#[test]
+fn what_a_run_may_do_with_the_memory_of_the_person_is_said_and_never_beside_a_project() {
+    for (memory, word) in [
+        (PersonMemory::Write, "write"),
+        (PersonMemory::Read, "read"),
+        (PersonMemory::None, "none"),
+    ] {
+        let grant = grant_main().with_memory(Some(memory));
+        let minted = issuer()
+            .assertion(&grant, AUD, "msg-0005", false, now())
+            .unwrap();
+        let body = minted.expose().split('.').nth(1).unwrap().to_owned();
+        let body = String::from_utf8(URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap();
+        assert!(
+            body.ends_with(&format!(r#","memory":"{word}"}}"#)),
+            "{body}"
+        );
+        let claims = verify(&keys(), minted.expose(), expect(), now()).unwrap();
+        assert_eq!(claims.memory, Some(memory));
+        let both = grant.with_project(Some(ProjectClaim {
+            id: ProjectId(PROJECT.parse().unwrap()),
+            role: ProjectRole::Member,
+            memory: None,
+        }));
+        assert!(
+            issuer()
+                .assertion(&both, AUD, "msg-0005", false, now())
+                .is_err()
+        );
+    }
 }
 
 #[test]
