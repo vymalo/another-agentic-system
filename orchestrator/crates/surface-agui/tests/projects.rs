@@ -753,3 +753,147 @@ async fn a_message_that_waits_takes_nobody_elses_tier() {
     let waiting = &kept.job.project.as_ref().unwrap().waiting[0];
     assert_ne!(waiting.tier, kept.job.tier);
 }
+
+impl Class {
+    /// `who` sends `text` with the envelope their app signs.
+    async fn signs(&self, who: &str, thread: &str, n: u32, text: &str) -> String {
+        let agent = self.agent(who, thread).await;
+        let body = input(thread, &format!("r{n}"), &[(&format!("m{n}"), text)]);
+        let second = u64::try_from(Timestamp::now().as_second()).unwrap();
+        let envelope = envelope_for(&agent, &body, second);
+        let request = self
+            .h
+            .client
+            .post(self.h.url(&format!("/agui/agents/{agent}")))
+            .header("Accept", "text/event-stream")
+            .header("X-Auth-Request-Email", who)
+            .header("Prompt-User-Signature", &envelope);
+        let answer = request.json(&body).send().await.unwrap();
+        assert_eq!(answer.status().as_u16(), 200);
+        Stream::new(answer).all().await;
+        envelope
+    }
+
+    /// What every message to an agent carried: the writer's envelope and the owner's statement.
+    fn sent(&self) -> Vec<(String, Option<String>)> {
+        let calls = self.h.agent.sends().into_iter();
+        calls
+            .filter_map(|call| match call {
+                orch_ports::memory::Call::Send(call) => call.signed_prompt.clone(),
+                _ => None,
+            })
+            .map(|signed| (signed.envelope.as_str().to_owned(), signed.pledge))
+            .collect()
+    }
+
+    async fn access(&self, project: &str, thread: &str, subject: &str) -> (u16, Value) {
+        let answer = orch_api::project_access_for_service(
+            self.h.app.clone(),
+            project.to_owned(),
+            thread.to_owned(),
+            subject.to_owned(),
+        )
+        .await;
+        let status = answer.status().as_u16();
+        let body = axum::body::to_bytes(answer.into_body(), 1 << 16).await;
+        (status, serde_json::from_slice(&body.unwrap()).unwrap())
+    }
+}
+
+#[tokio::test]
+async fn every_run_of_a_chat_carries_the_statement_of_today_and_a_persons_own_chat_none() {
+    let class = Class::start().await;
+    let chat = class.chat(BOB, "everyone").await;
+    let first = class.signs(BOB, &chat, 1, "echo one").await;
+    class
+        .change(|p| {
+            let next = KeptPledge {
+                statement: "def".to_owned(),
+                ..pledge(5, 2)
+            };
+            p.put_pledge(&UserId::new(ALICE), next).unwrap();
+        })
+        .await;
+    let second = class.signs(CLEO, &chat, 2, "echo two").await;
+    assert_eq!(
+        class.sent(),
+        [
+            (first, Some("abc".to_owned())),
+            (second, Some("def".to_owned()))
+        ]
+    );
+    // nothing of it is written
+    let log = serde_json::to_string(&class.h.events(BOB, &chat).await).unwrap();
+    assert!(!log.contains("def"), "{log}");
+
+    let own = "0195f3a0-0000-7000-8000-0000000000aa";
+    let body = input(own, "r1", &[("m1", "echo mine")]);
+    class.h.run("plain", BOB, &body).await.all().await;
+    let last = class.h.agent.sends().pop();
+    let Some(orch_ports::memory::Call::Send(last)) = last else {
+        panic!("nothing was sent");
+    };
+    assert!(
+        last.signed_prompt
+            .as_ref()
+            .is_none_or(|s| s.pledge.is_none())
+    );
+}
+
+#[tokio::test]
+async fn an_agent_that_does_not_hand_the_statement_on_gets_nothing_of_a_project() {
+    let class = Class::start().await;
+    let chat = class.chat(BOB, "everyone").await;
+    let agent = class.agent(BOB, &chat).await;
+    let _card = class.h.agent.clone().without_pledge(&agent);
+    class.signs(BOB, &chat, 1, "echo one").await;
+    // an unsigned message goes no further than a signed one
+    let _frames = class.says(BOB, &chat, 2, "echo two").await.all().await;
+    class.h.wait_state(BOB, &chat, "failed").await;
+    assert!(class.h.agent.sends().is_empty());
+}
+
+#[tokio::test]
+async fn a_service_is_told_who_may_use_a_chat_and_whose_statement_stands() {
+    let class = Class::start().await;
+    let project = class.id.to_string();
+    let shared = class.chat(BOB, "everyone").await;
+    let own = class.chat(BOB, "only_me").await;
+    let answer = |readers: &str, statement: Value| {
+        json!({
+            "projectId": project, "personId": BOB_ID, "role": "member",
+            "ownerPersonId": class.alice, "ownerSubject": ALICE,
+            "readers": readers, "statement": statement,
+        })
+    };
+    for (thread, readers) in [(&shared, "everyone"), (&own, "only_me")] {
+        assert_eq!(
+            class.access(&project, thread, BOB).await,
+            (200, answer(readers, json!("abc")))
+        );
+    }
+    // the one refusal, whatever the reason
+    let other = "0195f3a0-0000-7000-8000-0000000000aa";
+    for (project, thread, subject) in [
+        (project.as_str(), shared.as_str(), EVE),
+        (&project, &own, CLEO),
+        (&project, &own, ALICE),
+        (&project, other, BOB),
+        (other, &shared, BOB),
+        ("x", "y", BOB),
+    ] {
+        assert_eq!(
+            class.access(project, thread, subject).await,
+            (404, json!({"code": "project_not_found"})),
+            "{thread} {subject}"
+        );
+    }
+    // the work counts for nobody while it is paused
+    class.pledged(0, 2).await;
+    assert_eq!(
+        class.access(&project, &shared, BOB).await,
+        (200, answer("everyone", Value::Null))
+    );
+    class.change(|p| p.closing = true).await;
+    assert_eq!(class.access(&project, &shared, BOB).await.0, 404);
+}

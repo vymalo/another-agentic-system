@@ -29,8 +29,9 @@ pub const MAX_PROJECT_LABEL_CHARS: usize = 80;
 /// What the others read in place of the name of a person whose account was erased.
 pub const FORMER_MEMBER: &str = "former member";
 
-/// How far ahead of the time in seconds a pledge's revision may be.
-const REVISION_AHEAD_SECONDS: i64 = 24 * 60 * 60;
+/// How far ahead of the statement's own time in seconds a pledge's revision may be. The gateway holds the same bound:
+/// a wider one would let an owner keep the next owner from signing.
+const REVISION_AHEAD_SECONDS: i64 = 60;
 
 macro_rules! project_id {
     ($(#[$doc:meta])* $name:ident) => {
@@ -686,7 +687,7 @@ impl Project {
     ///
     /// # Errors
     /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`], [`ProjectRefusal::StaleRevision`], and
-    /// [`ProjectRefusal::BadStatement`] for a revision more than a day ahead of the time in seconds.
+    /// [`ProjectRefusal::BadStatement`] for a revision more than a minute ahead of the statement's own time in seconds.
     pub fn put_pledge(&mut self, by: &UserId, pledge: KeptPledge) -> Result<()> {
         let owner = self.owned_by(by)?;
         self.keep_pledge(owner, pledge)

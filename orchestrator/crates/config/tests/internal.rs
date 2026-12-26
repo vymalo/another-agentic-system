@@ -619,3 +619,45 @@ fn the_report_reader_has_a_token_of_its_own_that_is_long_enough() {
         assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
     }
 }
+
+/// A file with the run routes on and the project reader's token.
+fn with_project_reader(auth: &str, projects: &str) -> String {
+    with_blocker(auth, projects).replace(
+        "    blocker: { env: BLOCKER_TOKEN }",
+        "    projectReader: { env: READER_TOKEN }",
+    )
+}
+
+const PROJECTS: &str = "projects: {}\n";
+
+#[test]
+fn a_project_reader_token_is_read_and_never_shown() {
+    let file = with_project_reader(JWT_SUB, PROJECTS);
+    let valid = load(&file, &env().env("READER_TOKEN", READER)).unwrap();
+    let token = valid.secrets.internal_project_reader_token.as_ref();
+    assert_eq!(token.unwrap().expose(), READER);
+    let shown = format!("{valid:?}");
+    assert!(!shown.contains(READER), "{shown}");
+}
+
+/// Without projects there is nothing to ask about, and by another claim nobody would be found.
+#[test]
+fn a_project_reader_needs_projects_people_by_their_sub_and_a_token_of_its_own() {
+    let by_email = JWT_SUB.replace("userClaim: sub", "userClaim: email");
+    for (auth, projects, token, says) in [
+        (by_email.as_str(), PROJECTS, READER, "sub"),
+        (JWT_SUB, "", READER, "needs projects"),
+        (JWT_SUB, PROJECTS, "too-short", "shorter than"),
+        (JWT_SUB, PROJECTS, LONG, "same token"),
+    ] {
+        let file = with_project_reader(auth, projects);
+        let errors = lines(load(&file, &env().env("READER_TOKEN", token)));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.projectReader") && e.contains(says)),
+            "{says}: {errors:?}"
+        );
+        assert!(errors.iter().all(|e| !e.contains(token)), "{errors:?}");
+    }
+}

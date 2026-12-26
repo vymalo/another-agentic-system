@@ -235,6 +235,14 @@ impl<P: Ports> App<P> {
         self.check_block_as(access, access.user()).await
     }
 
+    /// Whether `person` is blocked, for a caller that is no person. `false` without a `killSwitch` section.
+    pub(super) async fn person_is_blocked(&self, person: &UserId) -> Result<bool, AppError> {
+        match self.cfg.kill_switch.as_ref() {
+            Some(settings) => settings.store.is_blocked(person).await.map_err(store_error),
+            None => Ok(false),
+        }
+    }
+
     async fn check_block_as(&self, access: &Access<'_>, user: &UserId) -> Result<(), AppError> {
         let Some(settings) = self.cfg.kill_switch.as_ref() else {
             return Ok(());

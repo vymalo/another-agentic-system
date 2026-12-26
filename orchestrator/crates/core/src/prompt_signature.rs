@@ -109,6 +109,11 @@ pub struct SignedPrompt {
         skip_serializing_if = "Option::is_none"
     )]
     pub forwarded_props: Option<serde_json::Value>,
+    /// In a chat of a shared project (ADR 0139), the statement the project's owner signed: it says whom
+    /// the call counts for. Read from the project for each call and never kept with the message, so that a call
+    /// carries the statement of today and not the one of the day it was asked.
+    #[serde(skip)]
+    pub pledge: Option<String>,
 }
 
 impl fmt::Debug for SignedPrompt {
@@ -122,6 +127,7 @@ impl fmt::Debug for SignedPrompt {
                 "forwarded_props",
                 &self.forwarded_props.as_ref().map(|_| "<present>"),
             )
+            .field("pledge", &self.pledge.as_ref().map(|_| "<present>"))
             .finish()
     }
 }
@@ -134,7 +140,15 @@ impl SignedPrompt {
             binding: Some(binding.into()),
             content: None,
             forwarded_props: None,
+            pledge: None,
         }
+    }
+
+    /// The same, for a chat of a shared project: with the statement of the project's owner.
+    #[must_use]
+    pub fn with_pledge(mut self, statement: impl Into<String>) -> Self {
+        self.pledge = Some(statement.into());
+        self
     }
 
     /// The same, with the message the envelope covers: its `content` and the run's `forwardedProps`, as the

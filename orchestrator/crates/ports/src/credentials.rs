@@ -791,6 +791,9 @@ pub enum RunCaller {
     /// The service through which an operator's support staff read the reports on an answer: it lists them,
     /// opens one, and does nothing else here. It is refused the lease, the account, binding and unbinding.
     ReportReader,
+    /// The service that counts what a shared project uses: it asks who may use a project's chat and whom its work
+    /// counts for, and does nothing else here. It is refused the lease, the account, binding and unbinding.
+    ProjectReader,
 }
 
 /// What the orchestrator binds at run creation: the run, the agent it belongs to, the person it

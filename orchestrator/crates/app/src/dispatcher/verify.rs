@@ -302,6 +302,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // The latest signed prompt of the author's thread goes to the verifier too (ADR 0087): its
         // model calls are the person's. Read now; none when the latest message carried none.
         let signed_prompt = self.app.thread_signed_prompt(v.thread).await?;
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&v.endpoint, v.thread, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => return self.verifier_send_failed(v, e).await,
+        };
         let request = SendRequest {
             endpoint: v.endpoint.clone(),
             message_id: v.row.id.to_string(),

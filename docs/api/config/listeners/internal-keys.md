@@ -1,6 +1,6 @@
 # Every key: the internal listener
 
-[ADR 0084](../../../architecture/09-architecture-decisions.md) serves the credential broker's run routes on their own port ([the routes](internal-and-agent-listeners.md)). `server.internal.eraser`: [an erase asked by a service](../account/account-service.md). `server.internal.blocker`: [a block asked by one](../../kill-switch/service.md). `server.internal.reportReader`: [the answer reports, read by one](../../answer-reports/service.md).
+[ADR 0084](../../../architecture/09-architecture-decisions.md) serves the credential broker's run routes on their own port ([the routes](internal-and-agent-listeners.md)). `server.internal.eraser`: [an erase asked by a service](../account/account-service.md). `server.internal.blocker`: [a block asked by one](../../kill-switch/service.md). `server.internal.reportReader`: [the answer reports, read by one](../../answer-reports/service.md). `server.internal.projectReader`: [who may use a project's chat](../../shared-projects-v1/services.md#without-the-persons-credential).
 
 | Key | Type, default | Meaning |
 |---|---|---|

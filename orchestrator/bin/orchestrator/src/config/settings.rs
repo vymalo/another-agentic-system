@@ -120,6 +120,9 @@ pub struct InternalSettings {
     /// `server.internal.reportReader`: the token of the service through which support staff list the reports on
     /// an answer, for `GET /internal/answer-reports`. Without it the route is not served.
     pub report_reader_token: Option<SecretString>,
+    /// `server.internal.projectReader`: the token of the service that counts what a shared project uses, for
+    /// `POST /internal/projects/access`. Without it the route is not served.
+    pub project_reader_token: Option<SecretString>,
     /// `server.internal.injector`: the model-credential injector's token, for
     /// `GET /internal/runs/{run}/lease` (ADR 0084 decision 2). Without it no caller presents as
     /// the injector and its every lookup is a `401`.
@@ -135,6 +138,7 @@ impl fmt::Debug for InternalSettings {
             .field("eraser", &self.eraser_token.is_some())
             .field("blocker", &self.blocker_token.is_some())
             .field("report_reader", &self.report_reader_token.is_some())
+            .field("project_reader", &self.project_reader_token.is_some())
             .field("injector", &self.injector_token.is_some())
             .finish()
     }

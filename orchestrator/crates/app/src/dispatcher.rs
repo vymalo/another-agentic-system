@@ -1663,6 +1663,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(network) => network,
             Err(e) => return self.send_failed(&row, e).await,
         };
+        // In a chat of a shared project the owner's statement goes with the run, or the run does not go (ADR 0139).
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&ctx.endpoint, row.thread_id, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => return self.send_failed(&row, e).await,
+        };
         // The message's data and files (ADR 0128), as the row holds them: only the words of a
         // message carry any, and every one goes or the send fails (an adapter never drops one).
         // Kept out of this frame, which a restart's recovery runs under (see `process`).
@@ -2175,6 +2184,19 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 tracing::info!(id = %row.id, error = %report(&e), "the network tier of the steer cannot be decided");
                 return self
                     .steer_falls_back(&row, "the agent cannot be given its network tier")
+                    .await;
+            }
+        };
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&ctx.endpoint, row.thread_id, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => {
+                tracing::info!(id = %row.id, error = %report(&e), "the steer has no statement of the project's owner");
+                return self
+                    .steer_falls_back(&row, "the project is paused now")
                     .await;
             }
         };

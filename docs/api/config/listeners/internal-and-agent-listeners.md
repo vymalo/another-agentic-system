@@ -2,7 +2,7 @@
 
 ## The run routes
 
-The run routes have **their own port**. It also serves [an erase](../account/account-service.md) and [a block](../../kill-switch/service.md) asked by a service, and [the answer reports](../../answer-reports/service.md), and nothing else: no surface, no `/healthz`, no resource API. No Ingress or edge route names it. Only a process that serves routes (`all`, `control-plane`) binds it; a worker only checks the section. The chart's `orchestrator.internal` values turn it on ([chart README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
+The run routes have **their own port**. A service may ask there for [an erase](../account/account-service.md), [a block](../../kill-switch/service.md) or [the answer reports](../../answer-reports/service.md). It may also ask [who may use a shared project's chat](../../shared-projects-v1/services.md#without-the-persons-credential). The port serves nothing else: no surface, no `/healthz`, no resource API. No Ingress or edge route names it. Only a process that serves routes (`all`, `control-plane`) binds it; a worker only checks the section. The chart's `orchestrator.internal` values turn it on ([chart README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
 
 ```yaml [orchestrator.yaml]
 server:

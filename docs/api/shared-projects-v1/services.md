@@ -15,6 +15,26 @@ A service that keeps or counts something for a project asks `getProjectAccess` w
 - **`threadId` proves the chat is the project's** and that this person reads it. Without it, a person could name a project they are in for a chat that is not in it.
 - **What is kept for an answer** is keyed by the project and the person, never by who it is counted for. Two people of one project must not read each other's `only_me` answers.
 
+## Without the person's credential
+
+A service that counts calls has the writer's signature and no credential of theirs. It asks on [the internal listener](../config/listeners/internal-and-agent-listeners.md) with a token of its own.
+
+| Key | Type, default |
+|---|---|
+| `server.internal.projectReader` | **secret**, at least 32 bytes, not another caller's; none. It needs `projects`, and people known by their `sub`. Absent: no such route |
+
+`POST /internal/projects/access` with `{"projectId", "threadId", "subject"}`. `subject` is the person's `sub`.
+
+| Answer | Meaning |
+|---|---|
+| 200 | `projectId`, `personId`, `role`, `ownerPersonId`, `ownerSubject`, `readers` and `statement`, the owner's of today |
+| 200, `statement: null` | the project is paused: the work counts for nobody, so refuse the call |
+| 401 `unauthenticated` | no token, or one nobody holds |
+| 404 `project_not_found` | every no: not in the project, blocked, a chat they cannot read or of another project |
+| 404 `not_found` | any other caller of the listener |
+| 422 `invalid_ask` | another body |
+| 503 | the store cannot be reached: ask again |
+
 ## Documents
 
 In a chat of a project, the stamp names the person whose message started the run. Only the project's own collections are read.

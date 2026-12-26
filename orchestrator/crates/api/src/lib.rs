@@ -121,6 +121,7 @@ pub use oauth::{
 };
 pub use orch_prompt_envelope::Received;
 pub use problem::{ApiError, Problem};
+pub use projects::project_access_for_service;
 pub use prompt_signature::{Intake as PromptIntake, check_prompt_signature, prompt_user_signature};
 pub use public_auth::BrowserAuth;
 pub use routes::{ThreadsQuery, parse_thread_id, thread_view, threads_page};

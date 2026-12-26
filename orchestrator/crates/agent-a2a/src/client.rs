@@ -1139,6 +1139,7 @@ impl AgentClient for A2aAgentClient {
             input_modes: card.default_input_modes.clone(),
             access_tier: access_tier_from_card(&card),
             network_tier: network_tier_from_card(&card),
+            takes_pledge: prompt_statement::takes_pledge(&card),
             commands: commands_from_card(&card),
             child_sessions: child_sessions_from_card(&card),
             trusted_components: trusted_components_from_card(&card),
@@ -1280,6 +1281,9 @@ impl AgentClient for A2aAgentClient {
             questions: known.contains(&KnownExtension::Questions),
             relay: relay.as_ref(),
         };
+        // decided before any link is signed, like the parts below
+        let statement =
+            prompt_statement::metadata(req.signed_prompt.as_ref(), &card, wire_of(&req.endpoint))?;
         let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);
         // The data parts and the person's files by id, for a message or a steer, only to a card
@@ -1296,10 +1300,8 @@ impl AgentClient for A2aAgentClient {
         // only when the live card lists the exact URI. No signer is needed: the orchestrator signs
         // nothing.
         // On the compact wire the same pair is the input's `envelope` (ADR 0126), whatever the card lists.
-        if wire_of(&req.endpoint) == Wire::A2a
-            && let Some(entry) = req.signed_prompt.as_ref().and_then(prompt_statement::entry)
-            && prompt_statement::offered(&card)
-        {
+        // In a chat of a shared project the owner's statement goes with it, on both wires (ADR 0139).
+        if let Some(entry) = statement {
             message
                 .metadata
                 .get_or_insert_with(HashMap::new)
