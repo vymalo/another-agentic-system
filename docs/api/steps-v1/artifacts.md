@@ -2,7 +2,7 @@
 
 An agent may send two artifacts beside its steps. With them, the steps view can say what the run changed and what an answer rests on. Each is an ordinary A2A artifact with a data part, read by name, as `branch` and `checks` are. The orchestrator logs it as an `artifact` event and says it as a `vymalo.artifact` activity with a `kind` ([typed artifacts](../agui/steps/typed-artifacts.md)). The gate has no opinion on either.
 
-**Status:** built in the orchestrator, and in Adam since 2026-12-25 ([adam#1093](https://github.com/vymalo/another-adam-rs/pull/1093)). The pinned Adam (v0.46.0) has it. Adam's coder sends `files_changed` after each push; an agent whose tools name web pages sends `sources` to a client that activated `steps/v1`.
+**Status:** built in the orchestrator, and in Adam since 2026-12-25 ([adam#1093](https://github.com/vymalo/another-adam-rs/pull/1093)). The pinned Adam has it. Adam's coder sends `files_changed` after each push; an agent whose tools name web pages sends `sources` to a client that activated `steps/v1`.
 
 ## `files_changed`
 
