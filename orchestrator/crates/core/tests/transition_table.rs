@@ -418,6 +418,8 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 after_stop_network: orch_core::NetworkPin::default(),
                 // somebody else wrote in the conversation: the next job is told so too
                 outside_words: true,
+                // the memory switch is the conversation's (ADR 0091): the next job keeps it
+                memory: true,
                 signed_prompt: None,
                 after_stop: None,
                 // ADR 0087: the signature of a held message is the job's: the next job has none
@@ -540,6 +542,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 // the servers attached to the conversation go with it into the next job
                 tools: vec!["docs".into(), "websearch".into()],
                 outside_words: true,
+                memory: true,
                 // and so do the builds of the agents that worked in it
                 builds: vec![orch_core::AgentBuild::new(
                     AgentId::new("coder"),

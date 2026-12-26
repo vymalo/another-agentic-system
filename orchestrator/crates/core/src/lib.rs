@@ -175,8 +175,9 @@ pub use locale::{
 };
 pub use memory::{
     ForgetInput, Grant, InvalidSettings, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES,
-    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemorySettings, MemoryTool, Note,
-    ReadInput, ReadResult, Refusal, SaveInput, ThreadSwitch, check_call, listed,
+    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemoryNotedData, MemorySettings,
+    MemorySwitchedData, MemoryTool, Note, NoteChange, ReadInput, ReadResult, Refusal, SaveInput,
+    ThreadSwitch, check_call, listed, switched_by,
 };
 pub use mention::{MAX_MENTION_LABEL_UNITS, MAX_MENTIONS, Mention, utf16_len};
 pub use mission::{
@@ -257,9 +258,9 @@ pub use share::{
 pub use step::{
     AgentStepData, MAX_OPEN_STEPS, MAX_STEP_DEPTH, MAX_STEP_DETAIL_CHARS, MAX_STEP_ID_BYTES,
     MAX_STEP_IO_BYTES_PER_JOB, MAX_STEP_LABEL_CHARS, MAX_STEP_UPDATES, MAX_STEPS_PER_JOB,
-    MCP_SERVER_ICON_PREFIX, STEP_ICONS, STEP_INPUT_MAX_BYTES, STEP_INPUT_STRING_MAX_CHARS,
-    STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
-    StepState, record_step,
+    MCP_SERVER_ICON_PREFIX, MEMORY_STEP_ICON, STEP_ICONS, STEP_INPUT_MAX_BYTES,
+    STEP_INPUT_STRING_MAX_CHARS, STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput,
+    StepPhase, StepReport, StepSource, StepState, record_step,
 };
 pub use step_artifacts::{
     ChangedFile, FileStatus, FilesChanged, MAX_CHANGED_FILES, MAX_CHANGED_PATH_BYTES,

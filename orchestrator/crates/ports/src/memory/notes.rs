@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use orch_core::{
     ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, Memory, MemorySettings, Note, ReadInput,
-    ReadResult, SaveInput, Timestamp, UserId,
+    ReadResult, SaveInput, ThreadId, Timestamp, UserId,
 };
 
 use super::MemoryStore;
@@ -51,6 +51,7 @@ impl MemoryNoteStore for MemoryStore {
         owner: &UserId,
         text: &SaveInput,
         written_by: &str,
+        conversation: Option<ThreadId>,
         id: &str,
         at: Timestamp,
     ) -> Result<Note, MemoryNoteStoreError> {
@@ -66,6 +67,7 @@ impl MemoryNoteStore for MemoryStore {
                 text: text.0.clone(),
                 saved_at: at.to_string(),
                 written_by: written_by.to_owned(),
+                conversation,
             };
             shelf.rows.push(Row {
                 owner: owner.as_str().to_owned(),
@@ -87,6 +89,7 @@ impl MemoryNoteStore for MemoryStore {
                     .save(
                         SaveInput(note.text.clone()),
                         &note.written_by,
+                        note.conversation,
                         note.id.clone(),
                         note.saved_at.clone(),
                     )

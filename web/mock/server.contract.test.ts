@@ -8116,4 +8116,70 @@ describe("a person's memory notes and grants (ADR 0091, slice M1), as the mock d
       await refused(SETTINGS, "put", await send("PUT", SETTINGS, who, bad), 400);
     }
   });
+
+  /** A finished thread of its own with `agent`, made in the session `who`. */
+  async function chat(who: Record<string, string>, props: Record<string, unknown> = {}) {
+    const threadId = crypto.randomUUID();
+    const res = await send("POST", "/agui/agents/adam", who, {
+      threadId,
+      runId: crypto.randomUUID(),
+      state: {},
+      messages: [{ id: crypto.randomUUID(), role: "user", content: "hello" }],
+      tools: [],
+      context: [],
+      forwardedProps: props,
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    return threadId;
+  }
+  const threadNow = async (who: Record<string, string>, id: string) =>
+    (await (await send("GET", `/api/threads/${id}`, who)).json()) as { memory?: boolean };
+  const switches = async (who: Record<string, string>, id: string) => {
+    const doc = (await (await send("GET", `/api/threads/${id}/export`, who)).json()) as {
+      events: { kind: string; data: unknown }[];
+    };
+    return doc.events.filter((e) => e.kind === "memory_switched").map((e) => e.data);
+  };
+  const SWITCH = "/api/threads/{threadId}/memory";
+
+  it("putThreadMemory: one memory_switched for a change, none for the same value, and a 404 with memory off", async () => {
+    const who = await session();
+    const id = await chat(who);
+    expect((await threadNow(who, id)).memory).toBeUndefined();
+    for (const [on, log] of [
+      [true, [{ on: true }]],
+      [true, [{ on: true }]],
+      [false, [{ on: true }, { on: false }]],
+    ] as const) {
+      const res = await send("PUT", `/api/threads/${id}/memory`, who, { on });
+      expect(await ok(SWITCH, "put", res)).toEqual({ on });
+      expect((await threadNow(who, id)).memory ?? false).toBe(on);
+      expect(await switches(who, id)).toEqual(log);
+    }
+    for (const bad of [{}, { on: "yes" }, { on: 1 }]) {
+      await refused(SWITCH, "put", await send("PUT", `/api/threads/${id}/memory`, who, bad), 400);
+    }
+    const off = await session({});
+    const other = await chat(off);
+    const res = await send("PUT", `/api/threads/${other}/memory`, off, { on: true });
+    await refused(SWITCH, "put", res, 404, "memory_disabled");
+  });
+
+  it("starts a new chat with the switch on for an agent the person allowed, and never a temporary one", async () => {
+    const who = await session();
+    const before = await chat(who);
+    await send("PUT", SETTINGS, who, { agent: "adam", read: true, write: false });
+    const after = await chat(who);
+    expect((await threadNow(who, after)).memory).toBe(true);
+    expect(await switches(who, after)).toEqual([{ on: true }]);
+    // a chat that exists keeps its switch
+    expect((await threadNow(who, before)).memory).toBeUndefined();
+    const temporary = await chat(who, { "vymalo.temporary": true });
+    expect((await threadNow(who, temporary)).memory).toBeUndefined();
+    const res = await send("PUT", `/api/threads/${temporary}/memory`, who, { on: true });
+    await refused(SWITCH, "put", res, 422);
+    const off = await send("PUT", `/api/threads/${temporary}/memory`, who, { on: false });
+    expect(await ok(SWITCH, "put", off)).toEqual({ on: false });
+  });
 });

@@ -209,7 +209,9 @@ pub fn describe(event: &Event) -> Option<String> {
         | EventBody::TeamCheckpoint(_)
         | EventBody::TeamSummary(_)
         | EventBody::RunLimited(_)
-        | EventBody::CommentChanged(_) => return None,
+        | EventBody::CommentChanged(_)
+        | EventBody::MemorySwitched(_)
+        | EventBody::MemoryNoted(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,
         // the set of tools attached to the conversation, not progress of the job

@@ -8,7 +8,11 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::event::{Event, EventBody};
+use crate::ids::ThreadId;
 
 /// The longest note, in bytes, after trimming.
 pub const MAX_NOTE_BYTES: usize = 1024;
@@ -176,6 +180,9 @@ pub struct Note {
     pub saved_at: String,
     /// The agent that saved it, or `person`.
     pub written_by: String,
+    /// The conversation an agent saved it in. A note the person wrote has none, and the thread it
+    /// names may be gone since.
+    pub conversation: Option<ThreadId>,
 }
 
 /// The input of `memory_read`.
@@ -193,7 +200,9 @@ impl ReadInput {
         let obj = input.as_object().ok_or(MemoryError::Invalid)?;
         let query = match obj.get("query") {
             None | Some(Value::Null) => None,
-            Some(Value::String(q)) if q.len() <= MAX_QUERY_BYTES => Some(q.clone()),
+            Some(Value::String(q)) if q.len() <= MAX_QUERY_BYTES && !q.contains('\0') => {
+                Some(q.clone())
+            }
             Some(_) => return Err(MemoryError::Invalid),
         };
         let limit = match obj.get("limit") {
@@ -212,14 +221,15 @@ impl ReadInput {
 pub struct SaveInput(pub String);
 
 impl SaveInput {
-    /// Trims the text; empty is `Invalid`, over [`MAX_NOTE_BYTES`] is `TooLong`.
+    /// Trims the text; empty, or one that holds U+0000, is `Invalid`, over [`MAX_NOTE_BYTES`] is `TooLong`.
     pub fn parse(input: &Value) -> Result<Self, MemoryError> {
         let text = input
             .get("text")
             .and_then(Value::as_str)
             .ok_or(MemoryError::Invalid)?
             .trim();
-        if text.is_empty() {
+        // no store keeps U+0000 in a text
+        if text.is_empty() || text.contains('\0') {
             return Err(MemoryError::Invalid);
         }
         if text.len() > MAX_NOTE_BYTES {
@@ -276,6 +286,7 @@ impl Memory {
         &mut self,
         text: SaveInput,
         written_by: &str,
+        conversation: Option<ThreadId>,
         id: String,
         saved_at: String,
     ) -> Result<Note, MemoryError> {
@@ -287,6 +298,7 @@ impl Memory {
             text: text.0,
             saved_at,
             written_by: written_by.to_owned(),
+            conversation,
         };
         self.notes.push(note.clone());
         Ok(note)
@@ -365,4 +377,54 @@ impl MemorySettings {
         self.agents.insert(agent.to_owned(), Grant { read, write });
         Ok(agent.to_owned())
     }
+}
+
+/// Data of `memory_switched`: the thread's switch after the change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemorySwitchedData {
+    /// Whether the thread's agent may use the person's notes, when their grant allows it.
+    pub on: bool,
+}
+
+/// What an agent did to a note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteChange {
+    /// It saved the note.
+    Saved,
+    /// It deleted the note.
+    Forgotten,
+}
+
+impl NoteChange {
+    /// The wire word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NoteChange::Saved => "saved",
+            NoteChange::Forgotten => "forgotten",
+        }
+    }
+}
+
+/// Data of `memory_noted`: the note's id, **never its words**. The log is not deleted when a note is,
+/// so a client that wants the words asks for the person's notes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryNotedData {
+    /// The note's id.
+    pub note: String,
+    /// What happened to it.
+    pub change: NoteChange,
+}
+
+/// The switch the events `events` leave, in the order they were logged: what a thread copied from
+/// them (a fork) starts with.
+pub fn switched_by(events: &[Event]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find_map(|event| match &event.body {
+            EventBody::MemorySwitched(d) => Some(d.on),
+            _ => None,
+        })
+        .unwrap_or(false)
 }

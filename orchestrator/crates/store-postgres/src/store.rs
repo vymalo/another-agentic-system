@@ -136,6 +136,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0094_answer_reports_created.sql",
         "0095_thread_changes.sql",
         "0096_projects.sql",
+        "0097_memory_tools.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -603,10 +604,15 @@ impl PgStore {
         let has_outbox = !first.outbox.is_empty();
         if let Some(origin) = fork {
             // The parent's events as they are: the same seq, time, actor and data. Events up to
-            // the cut never change, so no lock on them is needed.
+            // the cut never change, so no lock on them is needed. One thing is left out: the words of
+            // a person's notes, which a step that called a memory tool holds, never travel with a
+            // thread (ADR 0091, `AgentStepData::without_note_words`).
             let copied = query(
                 "INSERT INTO events (thread_id, seq, at, kind, actor, data) \
-                 SELECT $1, seq, at, kind, actor, data FROM events \
+                 SELECT $1, seq, at, kind, actor, \
+                        CASE WHEN kind = 'agent_step' AND data->>'icon' = 'memory' \
+                             THEN data - 'input' - 'output' - 'detail' ELSE data END \
+                 FROM events \
                  WHERE thread_id = $2 AND seq <= $3",
             )
             .bind(new.id.0)
@@ -3841,7 +3847,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 96);
+        assert_eq!(migrator.migrations().len(), 97);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

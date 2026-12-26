@@ -63,7 +63,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::join_all;
-use orch_app::{App, AppError, ToolBindings, ToolServerInfo};
+use orch_app::{App, AppError, ApplyOutcome, ToolBindings, ToolServerInfo};
 use orch_core::{
     Actor, AgentId, Caller, MAX_STEP_ID_BYTES, StepKind, StepOutput, StepReport, StepState,
     ThreadId, ThreadRecord, UserId, ask_step_id,
@@ -355,30 +355,64 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             }
         }
     }
+}
 
-    /// The step's actor: the agent whose call it is, with the revision that serves the task. An
-    /// asked agent's has no revision of the thread's task: its task is the ask's.
-    async fn actor_and_task(&self, ctx: &ToolCtx) -> (Actor, Option<String>) {
-        if !ctx.claims.caller.is_main() {
-            return (Actor::agent(&ctx.claims.agent, None), None);
-        }
-        let binding = match self
-            .app
-            .ports()
-            .store()
-            .get_binding(ctx.claims.thread)
-            .await
-        {
-            Ok(binding) => binding,
-            Err(error) => {
-                tracing::warn!(thread = %ctx.claims.thread, %error, "the binding of a relayed call's thread could not be read");
-                None
-            }
-        };
-        let revision = binding.as_ref().and_then(|b| b.revision.clone());
-        let task = binding.and_then(|b| b.task_id);
-        (Actor::agent(&ctx.claims.agent, revision), task)
+/// The step's actor: the agent whose call it is, with the revision that serves the task, and the task. An
+/// asked agent's has no revision of the thread's task: its task is the ask's.
+async fn actor_and_task<P: Ports>(app: &App<P>, ctx: &ToolCtx) -> (Actor, Option<String>) {
+    if !ctx.claims.caller.is_main() {
+        return (Actor::agent(&ctx.claims.agent, None), None);
     }
+    let binding = match app.ports().store().get_binding(ctx.claims.thread).await {
+        Ok(binding) => binding,
+        Err(error) => {
+            tracing::warn!(thread = %ctx.claims.thread, %error, "the binding of a call's thread could not be read");
+            None
+        }
+    };
+    let revision = binding.as_ref().and_then(|b| b.revision.clone());
+    let task = binding.and_then(|b| b.task_id);
+    (Actor::agent(&ctx.claims.agent, revision), task)
+}
+
+/// Who makes the call of `ctx`, and the step it is, `running` and with nothing in it yet: a tool shown as `label`
+/// with `icon`.
+pub(crate) async fn step_of<P: Ports>(
+    app: &App<P>,
+    ctx: &ToolCtx,
+    label: String,
+    icon: String,
+) -> (Actor, StepReport) {
+    let meta = CallMeta::of(ctx.meta.as_ref());
+    let (actor, task) = actor_and_task(app, ctx).await;
+    // The agent's call id makes the step's id, so a retry reports the same step again. Without
+    // one (or one too long for an id) the step has an id of its own.
+    let id = meta
+        .call_id
+        .as_deref()
+        .map(|call| format!("tool-{call}"))
+        .filter(|id| id.len() <= MAX_STEP_ID_BYTES)
+        .unwrap_or_else(|| format!("tool-{}", app.ports().ids().new_id()));
+    // The agent's step ids are the task's, prefixed by the adapter (`<task>/<id>`). An asked
+    // agent's call is a step of its ask, whatever step it says it runs under: its own steps
+    // are not in the thread's log.
+    let parent = match (ctx.claims.caller, &task, &meta.parent_step_id) {
+        (Caller::Ask(n), _, _) => Some(ask_step_id(n)),
+        (Caller::Main, Some(task), Some(parent)) => Some(format!("{task}/{parent}")),
+        (Caller::Main, _, _) => None,
+    };
+    let report = StepReport {
+        id,
+        parent,
+        kind: StepKind::Tool,
+        label,
+        state: StepState::Running,
+        icon: Some(icon),
+        detail: None,
+        input: None,
+        output: None,
+    };
+    (actor, report)
 }
 
 /// The tool `tool` of the server `server`, as the endpoint names it, when that name is one a model
@@ -677,7 +711,7 @@ fn answered(output: ToolCallOutput) -> Ended {
 
 /// One call's step. It records the start; the end is recorded by [`CallStep::end`], or, when the
 /// call's future is dropped first, by the guard's `Drop` from a task of its own, as `canceled`.
-struct CallStep<P: Ports> {
+pub(crate) struct CallStep<P: Ports> {
     app: Arc<App<P>>,
     thread: ThreadId,
     actor: Actor,
@@ -686,22 +720,55 @@ struct CallStep<P: Ports> {
     ended: bool,
 }
 
-/// Records one report of a step; a step that cannot be kept is logged and never fails a call.
-async fn record<P: Ports>(app: &App<P>, thread: ThreadId, actor: Actor, report: StepReport) {
-    if let Err(error) = app.record_step(thread, actor, report, None).await {
-        match error {
-            // The thread ended meanwhile: nothing to report to.
-            AppError::NotFound | AppError::Transition(_) => {
-                tracing::debug!(%thread, %error, "a relayed call's step was not recorded: the thread is over");
+/// Records one report of a step, and whether the thread's log has it now; a step that cannot be kept is logged and
+/// never fails a call here.
+async fn record<P: Ports>(
+    app: &App<P>,
+    thread: ThreadId,
+    actor: Actor,
+    report: StepReport,
+) -> bool {
+    match app.record_step(thread, actor, report, None).await {
+        Ok(ApplyOutcome::Applied { events, .. }) => !events.is_empty(),
+        Ok(ApplyOutcome::Duplicate | ApplyOutcome::Fenced) => false,
+        Err(error) => {
+            match error {
+                // The thread ended meanwhile: nothing to report to.
+                AppError::NotFound | AppError::Transition(_) => {
+                    tracing::debug!(%thread, %error, "a call's step was not recorded: the thread is over");
+                }
+                other => {
+                    tracing::warn!(%thread, error = %other, "a call's step was not recorded");
+                }
             }
-            other => {
-                tracing::warn!(%thread, error = %other, "a relayed call's step was not recorded");
-            }
+            false
         }
     }
 }
 
 impl<P: Ports> CallStep<P> {
+    /// Starts the step of a call that the person must be able to see: `None` when the thread's log did not take it
+    /// (the thread waits for the person, or the job has the most steps), and then the call is not made.
+    pub(crate) async fn start_seen(
+        app: Arc<App<P>>,
+        thread: ThreadId,
+        actor: Actor,
+        template: StepReport,
+        input: Map<String, Value>,
+    ) -> Option<Self> {
+        let mut report = template.clone();
+        report.input = Some(input);
+        record(&app, thread, actor.clone(), report)
+            .await
+            .then_some(CallStep {
+                app,
+                thread,
+                actor,
+                template,
+                ended: false,
+            })
+    }
+
     async fn start(
         app: Arc<App<P>>,
         thread: ThreadId,
@@ -736,7 +803,12 @@ impl<P: Ports> CallStep<P> {
         }
     }
 
-    async fn end(mut self, state: StepState, detail: Option<String>, output: Option<StepOutput>) {
+    pub(crate) async fn end(
+        mut self,
+        state: StepState,
+        detail: Option<String>,
+        output: Option<StepOutput>,
+    ) {
         self.ended = true;
         let report = self.end_report(state, detail, output);
         record(&self.app, self.thread, self.actor.clone(), report).await;
@@ -927,36 +999,10 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         tool: &str,
         args: &JsonObject,
     ) -> CallStep<P> {
+        let label = format!("{name} \u{b7} {tool}");
+        let icon = format!("{}{server_id}", orch_core::MCP_SERVER_ICON_PREFIX);
+        let (actor, template) = step_of(&self.app, ctx, label, icon).await;
         let thread = ctx.claims.thread;
-        let meta = CallMeta::of(ctx.meta.as_ref());
-        let (actor, task) = self.actor_and_task(ctx).await;
-        // The agent's call id makes the step's id, so a retry reports the same step again. Without
-        // one (or one too long for an id) the step has an id of its own.
-        let id = meta
-            .call_id
-            .as_deref()
-            .map(|call| format!("tool-{call}"))
-            .filter(|id| id.len() <= MAX_STEP_ID_BYTES)
-            .unwrap_or_else(|| format!("tool-{}", self.app.ports().ids().new_id()));
-        // The agent's step ids are the task's, prefixed by the adapter (`<task>/<id>`). An asked
-        // agent's call is a step of its ask, whatever step it says it runs under: its own steps
-        // are not in the thread's log.
-        let parent = match (ctx.claims.caller, &task, &meta.parent_step_id) {
-            (Caller::Ask(n), _, _) => Some(ask_step_id(n)),
-            (Caller::Main, Some(task), Some(parent)) => Some(format!("{task}/{parent}")),
-            (Caller::Main, _, _) => None,
-        };
-        let template = StepReport {
-            id,
-            parent,
-            kind: StepKind::Tool,
-            label: format!("{name} \u{b7} {tool}"),
-            state: StepState::Running,
-            icon: Some(format!("{}{server_id}", orch_core::MCP_SERVER_ICON_PREFIX)),
-            detail: None,
-            input: None,
-            output: None,
-        };
         CallStep::start(Arc::clone(&self.app), thread, actor, template, args.clone()).await
     }
 
