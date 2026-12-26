@@ -3,7 +3,7 @@
 //! as any client does (stateless: no session id). The checks:
 //! * a request without a token is 401 with `WWW-Authenticate: Bearer`, and so is a wrong token;
 //! * `initialize` answers with the server's tools capability and no `Mcp-Session-Id`; `tools/list`
-//!   gives the nine tools; `list_agents` lists the agent the job is given to;
+//!   gives the eleven tools; `list_agents` lists the agent the job is given to;
 //! * `start_job` returns a job id, its state and (the compose stack sets ORCH_PUBLIC_URL) a web_url;
 //!   the same `client_request_id` again returns the same job, with another text it is refused;
 //! * `get_job`, polled, ends `done` and names the pull request the mock agent opened, and the chat's
@@ -34,7 +34,7 @@ use super::{Env, Sheet, finished, head, jq, jq_or, jqr, uuid};
 use crate::util::TempDir;
 
 const TOOLS: &str = "list_agents start_job get_job wait_for_job answer cancel_job \
-    search_threads list_threads get_thread";
+    search_threads list_threads get_thread memory_scopes memory_search";
 
 pub(super) fn run(env: &Env, sheet: &mut Sheet) -> Result<i32> {
     let body = body(env, sheet);
