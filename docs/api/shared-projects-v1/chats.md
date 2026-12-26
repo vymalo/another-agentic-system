@@ -53,18 +53,22 @@ stateDiagram-v2
 - `CUSTOM` `vymalo.waiting` says what became of it: `{messageId, person, outcome, at}`. `outcome` is `started`, `expired` or `left`.
 - Each message is a run of its own, under its own signature. An `expired` one is sent again by its writer.
 - A new pledge or a new owner ends the pause and starts what waits.
+- What one person sends after another while the agent works is one turn. Their follow-up runs before anybody who waits.
+- A project that is paused goes on with nothing. An answer to a tool call or a card is 409 `project_paused`.
+- The orchestrator looks for what is overdue every 30 seconds, so `expired` and `left` need no message to bring them on.
 
 ## What a chat does not have
 
 - `createProjectThread` takes no `agentId` or `teamId` yet: 404 `project_agent_not_found`. Every chat is with the deployment's default agent.
 - Tool servers, comments, forks, share links, teams, schedules, deleting one chat and notifications answer as for a thread that is not the caller's.
+- `POST /api/threads/{threadId}/attachments` is 404. Send files with [`/api/files`](../files.md).
 - The files people send belong to the chat. Every reader opens them, and nobody deletes one alone.
 
 ## A person who is out
 
 Their run stops, what they had waiting is `left`, and a stream they had open ends within 5 seconds. They still read their own `only_me` chats and write in none.
 
-When their account is erased, those chats go. In the shared ones each of their messages stays in its place with no words, files or answers.
+When their account is erased, those chats go. In the shared ones each of their messages stays in its place with no words, files or answers. A file that somebody else sent on stays, and so does an upload no message ever named. While a run of theirs has not ended, the erase answers 409 and asks to be called again.
 
 ## The line
 

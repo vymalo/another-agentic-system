@@ -14,8 +14,9 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 | 409 | `project_pledge_missing` | an invitation before the first pledge |
 | 409 | `project_limit`, `project_people_limit`, `project_agent_limit` | 20 projects of one owner, 100 projects of one person, 50 people and open invitations, 50 agents and teams |
 | 409 | `project_agent_not_shareable` | the agent acts with its maker's own accounts |
-| 409 | `project_busy` | `deleteProject` while a chat of the project works |
-| 409 | `too_many_waiting` | `runAgent` while 20 messages of the chat wait, or 256 KiB of them |
+| 409 | `project_busy` | `deleteProject` while a chat of the project works. Ask again: from then on nobody starts one |
+| 409 | `project_paused` | an answer to a tool call or a card while the project is paused. A message waits instead |
+| 409 | `too_many_waiting` | `runAgent` while 20 messages of the chat wait, or 256 KiB of them (text, data and mentions) |
 | 409 | `stale_revision` | the pledge's revision is not higher than the one kept |
 | 409 | `proposal_closed` | the proposal is already sent or closed |
 | 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character |
