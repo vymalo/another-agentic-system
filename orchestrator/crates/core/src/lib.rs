@@ -22,6 +22,7 @@ mod edge_client;
 mod error;
 mod event;
 mod extension;
+mod first_words;
 mod fork;
 mod gate;
 mod identity;
@@ -140,6 +141,7 @@ pub use extension::{
     STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, UI_CATALOG_EXTENSION,
     UPLOADS_EXTENSION, USAGE_EXTENSION,
 };
+pub use first_words::first_words;
 pub use fork::{
     BranchPoint, EditLink, ForkError, ForkHistory, ForkKind, ForkNode, ForkPoint, ForkSource,
     ForkedFrom, HistoryEntry, HistoryRole, MAX_FORK_FAMILY, MAX_HISTORY_BYTES,

@@ -943,8 +943,7 @@ fn check_catalog(catalog: Option<&UiCatalogData>) -> Result<(), AppError> {
 }
 
 fn default_title(text: &str) -> String {
-    let first = text.trim().lines().next().unwrap_or("").trim();
-    first.chars().take(DEFAULT_TITLE_CHARS).collect()
+    orch_core::first_words(text, DEFAULT_TITLE_CHARS)
 }
 
 /// The claims a commit is made under, and the row it ends with it.
