@@ -50,6 +50,7 @@ type InternalTokens = (
     Option<Secret>,
     Option<Secret>,
     Option<Secret>,
+    Option<Secret>,
 );
 
 /// What `gate.maxAttempts` is when it is not set and the cap allows it (the core's default).
@@ -149,6 +150,8 @@ pub struct Secrets {
     /// `server.internal.reportReader`: the bearer token of the service through which support staff list the
     /// reports on an answer.
     pub internal_report_reader_token: Option<Secret>,
+    /// `server.internal.projectReader`: the bearer token of the service that counts what a shared project uses.
+    pub internal_project_reader_token: Option<Secret>,
     /// `server.internal.injector`: the model-credential injector's bearer token on the lease route
     /// (ADR 0084).
     pub internal_injector_token: Option<Secret>,
@@ -1086,6 +1089,21 @@ impl Checker<'_> {
                 self.invalid(
                     "server.internal.blocker",
                     "needs killSwitch: without it no block stops anybody",
+                );
+            }
+        }
+        if internal.project_reader.is_some() {
+            if !reads_sub(&cfg.auth) {
+                self.invalid(
+                    "server.internal.projectReader",
+                    "needs people known by the identity provider's sub (auth.jwt.userClaim: sub, and no mode that \
+                     reads the identity header): the service names a person by their sub",
+                );
+            }
+            if cfg.projects.is_none() {
+                self.invalid(
+                    "server.internal.projectReader",
+                    "needs projects: without it there is no project to ask about",
                 );
             }
         }
@@ -2344,7 +2362,7 @@ impl Checker<'_> {
     /// the orchestrator's token first, so a duplicate would silently make one caller another.
     fn internal_tokens(&mut self, cfg: &Config) -> InternalTokens {
         let Some(section) = &cfg.server.internal else {
-            return (None, BTreeMap::new(), None, None, None, None, None);
+            return (None, BTreeMap::new(), None, None, None, None, None, None);
         };
         let token = self.resolve(&section.token, "server.internal.token", true);
         if let Some(token) = &token {
@@ -2381,6 +2399,11 @@ impl Checker<'_> {
         let report_reader = section.report_reader.as_ref().and_then(|reference| {
             let secret = self.resolve(reference, "server.internal.reportReader", true)?;
             self.at_least(&secret, "server.internal.reportReader");
+            Some(secret)
+        });
+        let project_reader = section.project_reader.as_ref().and_then(|reference| {
+            let secret = self.resolve(reference, "server.internal.projectReader", true)?;
+            self.at_least(&secret, "server.internal.projectReader");
             Some(secret)
         });
         let mut seen: Vec<(String, &str)> = Vec::new();
@@ -2437,6 +2460,16 @@ impl Checker<'_> {
                 seen.push(("server.internal.reportReader".to_owned(), reader.expose()));
             }
         }
+        if let Some(reader) = &project_reader {
+            if seen.iter().any(|(_, value)| *value == reader.expose()) {
+                self.invalid(
+                    "server.internal.projectReader",
+                    "is the same token as another caller of the run routes: each caller has its own",
+                );
+            } else {
+                seen.push(("server.internal.projectReader".to_owned(), reader.expose()));
+            }
+        }
         for (agent, secret) in &agents {
             let at = format!("server.internal.agents.{}", crate::tree::display_key(agent));
             if seen.iter().any(|(_, value)| *value == secret.expose()) {
@@ -2456,6 +2489,7 @@ impl Checker<'_> {
             eraser,
             blocker,
             report_reader,
+            project_reader,
         )
     }
 
@@ -2644,6 +2678,7 @@ impl Checker<'_> {
             internal_eraser_token,
             internal_blocker_token,
             internal_report_reader_token,
+            internal_project_reader_token,
         ) = self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
             Some(section) if serves => self.list(
@@ -2836,6 +2871,10 @@ impl Checker<'_> {
                 "server.internal.reportReader",
                 &internal_report_reader_token,
             ),
+            (
+                "server.internal.projectReader",
+                &internal_project_reader_token,
+            ),
             ("server.internal.injector", &internal_injector_token),
             ("agents.registry.token", &registry_token),
             ("agents.registry.agentToken", &registry_agent_token),
@@ -2948,6 +2987,7 @@ impl Checker<'_> {
             internal_eraser_token,
             internal_blocker_token,
             internal_report_reader_token,
+            internal_project_reader_token,
             internal_injector_token,
             webhook_generic,
             webhook_github,

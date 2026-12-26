@@ -1,4 +1,4 @@
-//! A person's memory, slice M1 (ADR 0091): off unless the deployment writes the section; on, a person writes, lists,
+//! A person's memory, slices M1 and M2 (ADR 0091): off unless the deployment writes the section; on, a person writes, lists,
 //! edits and deletes their own notes and says which agents may read and write them; another person's note is never
 //! found; the bounds are the contract's; erasing an account removes the person's notes and grants and nobody else's.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -9,12 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use orch_app::{
-    AccountEraseSettings, AgentScope, AppConfig, AppError, MAX_MEMORY_AGENTS, MemoryRefusal,
-    Permission, PersonMemorySettings, Policy, RoleGrant,
+    AccountEraseSettings, AgentScope, AppConfig, AppError, Creation, ForkAt, ForkRequest, Inbound,
+    MAX_MEMORY_AGENTS, MemoryRefusal, NewThread, NoteAnswer, NoteCall, NoteFailure, Permission,
+    PersonMemorySettings, Policy, RoleGrant,
 };
 use orch_core::{
-    Classify, ErrorClass, ForgetInput, Grant, MAX_NOTE_BYTES, MAX_NOTES, MemorySettings, Note,
-    ReadInput, ReadResult, SaveInput, Timestamp, UserId,
+    AgentId, ChildOf, Classify, ErrorClass, EventBody, ForgetInput, Grant, MAX_NOTE_BYTES,
+    MAX_NOTES, MemoryError, MemorySettings, MemorySwitchedData, MemoryTool, Note, ReadInput,
+    ReadResult, Refusal, SaveInput, ThreadId, ThreadRecord, ThreadState, Timestamp, UserId,
 };
 use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError, Principal, Role};
 use support::*;
@@ -386,6 +388,7 @@ impl MemoryNoteStore for Down {
         _: &UserId,
         _: &SaveInput,
         _: &str,
+        _: Option<orch_core::ThreadId>,
         _: &str,
         _: Timestamp,
     ) -> Result<Note, MemoryNoteStoreError> {
@@ -520,4 +523,308 @@ async fn a_deployment_without_memory_erases_an_account_as_before() {
             .unwrap_err(),
         AppError::NotFound
     ));
+}
+
+// ---- slice M2: the thread's switch, and what an agent may do ----
+
+/// The switches the log of `thread` says, in order.
+async fn switches(app: &TestApp, who: &UserId, thread: ThreadId) -> Vec<bool> {
+    events(app, who, thread)
+        .await
+        .into_iter()
+        .filter_map(|event| match event.body {
+            EventBody::MemorySwitched(MemorySwitchedData { on }) => Some(on),
+            _ => None,
+        })
+        .collect()
+}
+
+fn copy_after(seq: i64, agent: Option<&str>) -> ForkRequest {
+    ForkRequest {
+        at: ForkAt::AfterTurn { seq, first: None },
+        target: agent.map(target),
+        id: None,
+    }
+}
+
+fn read() -> NoteCall {
+    NoteCall::Read(ReadInput {
+        query: None,
+        limit: 50,
+    })
+}
+
+async fn may_read(app: &TestApp, thread: &ThreadRecord, main: bool) -> Result<(), Refusal> {
+    app.agent_memory(thread, &AgentId::new("plain"), main)
+        .await
+        .unwrap()
+        .check(MemoryTool::Read)
+}
+
+#[tokio::test]
+async fn a_new_thread_starts_on_for_an_agent_the_person_allowed_and_only_for_it() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    let before = create(&app, &ana, "plain", "echo hi").await;
+    assert!(!before.job.memory);
+
+    // reading alone, or writing alone, is enough
+    for (read, write) in [(true, false), (false, true)] {
+        app.set_my_memory_grant(&ana, "plain", read, write)
+            .await
+            .unwrap();
+        let thread = create(&app, &ana, "plain", "echo hi").await;
+        assert!(thread.job.memory);
+        assert_eq!(switches(&app, &ana, thread.id).await, [true]);
+    }
+    assert!(!create(&app, &ana, "coder", "echo hi").await.job.memory);
+    let ben = UserId::new("ben@example.test");
+    assert!(!create(&app, &ben, "plain", "echo hi").await.job.memory);
+    // a thread that exists keeps its switch
+    let kept = app.get_thread(&ana, before.id).await.unwrap();
+    assert!(!kept.job.memory);
+
+    let (main, made) = app
+        .open_main_thread(&ana, &AgentId::new("plain"))
+        .await
+        .unwrap();
+    assert!(made && main.job.memory);
+    // and the grant taken back is off for the next one
+    app.set_my_memory_grant(&ana, "plain", false, false)
+        .await
+        .unwrap();
+    assert!(!create(&app, &ana, "plain", "echo hi").await.job.memory);
+}
+
+#[tokio::test]
+async fn the_owner_alone_switches_a_thread_and_the_same_value_says_nothing() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    let thread = create(&app, &ana, "plain", "echo hi").await;
+    for (on, log) in [
+        (true, vec![true]),
+        (true, vec![true]),
+        (false, vec![true, false]),
+    ] {
+        let after = app.set_thread_memory(&ana, thread.id, on).await.unwrap();
+        assert_eq!(after.job.memory, on);
+        assert_eq!(switches(&app, &ana, thread.id).await, log);
+    }
+    let other = app
+        .set_thread_memory(&person("ben@example.test"), thread.id, true)
+        .await
+        .unwrap_err();
+    assert!(matches!(other, AppError::NotFound), "{other:?}");
+}
+
+#[tokio::test]
+async fn a_deployment_without_memory_has_no_switch() {
+    let w = World::new();
+    let app = app(&w, false);
+    let ana = UserId::new("ana@example.test");
+    let thread = create(&app, &ana, "plain", "echo hi").await;
+    assert!(!thread.job.memory);
+    let off = app
+        .set_thread_memory(&ana, thread.id, true)
+        .await
+        .unwrap_err();
+    refused(off, MemoryRefusal::Disabled);
+}
+
+#[tokio::test]
+async fn a_temporary_thread_never_has_memory() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    app.set_my_memory_grant(&ana, "plain", true, true)
+        .await
+        .unwrap();
+    let created = app
+        .create_thread_as(
+            &ana,
+            ThreadId(uuid::Uuid::now_v7()),
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "echo hi".into(),
+            },
+            Inbound {
+                temporary: true,
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+    let Creation::Created { thread, .. } = created else {
+        panic!("the thread was not created");
+    };
+    assert!(!thread.job.memory);
+    let on = app
+        .set_thread_memory(&ana, thread.id, true)
+        .await
+        .unwrap_err();
+    assert!(matches!(on, AppError::Unprocessable(_)), "{on:?}");
+    // off always works
+    app.set_thread_memory(&ana, thread.id, false).await.unwrap();
+}
+
+#[tokio::test]
+async fn both_the_grant_and_the_switch_allow_a_call_and_some_threads_never_do() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    app.create_my_memory(&ana, "I use Helm").await.unwrap();
+    app.set_my_memory_grant(&ana, "plain", true, false)
+        .await
+        .unwrap();
+    let thread = create(&app, &ana, "plain", "echo hi").await;
+    assert_eq!(may_read(&app, &thread, true).await, Ok(()));
+    let off = Err(Refusal::Refused(MemoryError::MemoryOff));
+    assert_eq!(
+        may_read(&app, &thread, false).await,
+        Err(Refusal::Refused(MemoryError::NotMainCaller))
+    );
+
+    let mut hooked = thread.clone();
+    hooked.hook = Some(orch_core::HookOrigin {
+        repository: "o/r".to_owned(),
+        number: None,
+        event: orch_core::HookEvent::Comment,
+    });
+    assert_eq!(may_read(&app, &hooked, true).await, off);
+    let mut helper = thread.clone();
+    helper.child_of = Some(ChildOf {
+        thread: thread.id,
+        session: "s1".to_owned(),
+    });
+    assert_eq!(may_read(&app, &helper, true).await, off);
+    let mut temporary = thread.clone();
+    temporary.temporary = true;
+    assert_eq!(may_read(&app, &temporary, true).await, off);
+
+    // the answer is the owner's notes, and a call the check refuses reaches no store
+    let memory = app
+        .agent_memory(&thread, &AgentId::new("plain"), true)
+        .await
+        .unwrap();
+    let answer = app.note_call(&memory, &read(), None).await.unwrap();
+    let NoteAnswer::Read(found) = answer else {
+        panic!("{answer:?}");
+    };
+    assert_eq!(found.notes[0].text, "I use Helm");
+    let save = NoteCall::Save(SaveInput("x".into()));
+    let refused = app.note_call(&memory, &save, None).await.unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            NoteFailure::Refused(Refusal::Refused(MemoryError::NoGrant))
+        ),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_save_asked_twice_with_one_call_id_is_one_note() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    app.set_my_memory_grant(&ana, "plain", true, true)
+        .await
+        .unwrap();
+    let thread = create(&app, &ana, "plain", "echo hi").await;
+    let memory = app
+        .agent_memory(&thread, &AgentId::new("plain"), true)
+        .await
+        .unwrap();
+    let save = NoteCall::Save(SaveInput("I use Helm".into()));
+    let first = app.note_call(&memory, &save, Some("c1")).await.unwrap();
+    let again = app.note_call(&memory, &save, Some("c1")).await.unwrap();
+    assert_eq!(first, again);
+    let other = app.note_call(&memory, &save, Some("c2")).await.unwrap();
+    assert_ne!(first, other);
+    let mine = app.list_my_memories(&ana, None, 0).await.unwrap();
+    assert_eq!(mine.total, 2);
+    let said = events(&app, &ana, thread.id)
+        .await
+        .into_iter()
+        .filter(|event| matches!(event.body, EventBody::MemoryNoted(_)))
+        .count();
+    assert_eq!(said, 2);
+}
+
+#[tokio::test]
+async fn a_fork_keeps_the_switch_with_the_same_agent_and_starts_anew_with_another() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = UserId::new("ana@example.test");
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    app.set_my_memory_grant(&ana, "coder", true, true)
+        .await
+        .unwrap();
+    let parent = create(&app, &ana, "plain", "echo hi").await;
+    wait_state(&app, &ana, parent.id, ThreadState::Done).await;
+    app.set_thread_memory(&ana, parent.id, true).await.unwrap();
+
+    let same = app
+        .fork_thread(&ana, parent.id, copy_after(1, None))
+        .await
+        .unwrap()
+        .thread;
+    assert!(same.job.memory, "the same conversation");
+    app.set_thread_memory(&ana, parent.id, false).await.unwrap();
+    let same = app
+        .fork_thread(&ana, parent.id, copy_after(1, None))
+        .await
+        .unwrap()
+        .thread;
+    assert!(!same.job.memory, "the switch is the parent's as it is now");
+    let other = app
+        .fork_thread(&ana, parent.id, copy_after(1, Some("coder")))
+        .await
+        .unwrap()
+        .thread;
+    assert!(other.job.memory, "an agent the person allowed");
+    drop(run);
+}
+
+/// A key that may write threads could ask an agent for the notes, so it neither turns memory on nor starts with it.
+#[tokio::test]
+async fn an_api_key_never_turns_memory_on() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = person("ana@example.test");
+    app.set_my_memory_grant(&ana, "plain", true, true)
+        .await
+        .unwrap();
+    let key = Principal {
+        key_id: Some(orch_ports::ApiKeyId(uuid::Uuid::now_v7())),
+        key_scopes: Some(
+            ["thread.read", "thread.write", "agent.invoke"]
+                .map(str::to_owned)
+                .into(),
+        ),
+        ..ana.clone()
+    };
+    let thread = app
+        .create_thread(
+            &key,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "echo hi".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!thread.job.memory);
+    let refused = app
+        .set_thread_memory(&key, thread.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.class(), ErrorClass::Forbidden);
+    // the person does, and a key does not turn it off either
+    app.set_thread_memory(&ana, thread.id, true).await.unwrap();
+    assert!(app.set_thread_memory(&key, thread.id, false).await.is_err());
 }

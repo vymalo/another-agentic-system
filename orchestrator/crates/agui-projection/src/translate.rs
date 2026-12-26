@@ -44,6 +44,9 @@ pub struct KnownThread {
     pub state: ThreadState,
     /// A run is open (the thread is `queued` or `working`).
     pub run_open: bool,
+    /// The thread is a chat of a shared project (ADR 0139), where a message never collides with a run: the writer cannot know
+    /// what the others started, and a message that is not its turn waits.
+    pub project: bool,
     /// The interrupts a `resume` can answer: one while the thread is blocked on the agent.
     pub open_interrupts: Vec<String>,
     /// The question set the open interrupt asks, with the interrupt's id: the agent's own set, or
@@ -841,7 +844,8 @@ fn finish(
             return Err(InputError::ThreadFinished { state: k.state });
         }
         if k.run_open
-            && !(send.is_some() && matches!(inputs.as_slice(), [only] if is_message(only)))
+            && !((send.is_some() || k.project)
+                && matches!(inputs.as_slice(), [only] if is_message(only)))
         {
             return Err(InputError::RunInProgress);
         }

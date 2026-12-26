@@ -291,6 +291,7 @@ async fn a_send_and_a_connect_on_a_long_thread() {
         gate: record.job.gate.clone(),
         child: None,
         hook: None,
+        project: false,
     };
     let started = Instant::now();
     let mut projector = orch_agui_projection::Projector::new(meta(&record));

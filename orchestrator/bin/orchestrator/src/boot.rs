@@ -364,6 +364,14 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     let config = config.with_provider(orch_surface_thread_tools::CommentTools::new(Arc::clone(
         app,
     )));
+    // The memory tools (ADR 0091): the thread's agent reads, saves and forgets notes about the person. Only where the
+    // deployment has a `memory` section, and then only for an agent the person allowed, in a thread with the switch on.
+    let config = if app.memory_on() {
+        tracing::info!("the memory tools are on the thread-tools endpoint");
+        config.with_provider(orch_surface_thread_tools::MemoryTools::new(Arc::clone(app)))
+    } else {
+        config
+    };
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.
@@ -743,10 +751,10 @@ fn app_config_of(
             orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
         ));
     }
-    // A person's memory (ADR 0091, M1): present only when the file has a `memory` section, kept in the thread
-    // store's own pool. Only a process that serves routes: nothing a worker runs reads a note or a grant.
-    // Without the section no note is kept and no answer changes.
-    if cfg.memory.is_some() && cfg.role.runs_control_plane() {
+    // A person's memory (ADR 0091): present only when the file has a `memory` section, kept in the thread
+    // store's own pool. Every role: a scheduled run makes a thread on a worker, which starts with the switch
+    // on for an agent the person allowed. Without the section no note is kept and no answer changes.
+    if cfg.memory.is_some() {
         app_config.memory = Some(orch_app::PersonMemorySettings::new(store.clone()));
     }
     // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in
@@ -1110,7 +1118,8 @@ async fn listen(cfg: &Config) -> anyhow::Result<(TcpListener, SocketAddr)> {
 /// configuration has `server.internal` and this role serves routes: the broker's three run routes
 /// and, with `server.internal.eraser`, the erase of an account for that one service, and, with
 /// `server.internal.blocker`, the block of a person for that one, and, with `server.internal.reportReader`,
-/// the list of the reports on an answer, without their text, for that one. **Nothing else** — no
+/// the list of the reports on an answer, without their text, for that one, and, with
+/// `server.internal.projectReader`, who may use a shared project's chat, for that one. **Nothing else** — no
 /// surface, no health, no edge route. `None` without the section, and for
 /// a role that serves no routes (a worker that shares the file binds nothing).
 async fn run_routes(
@@ -1138,6 +1147,7 @@ async fn run_routes(
         eraser = settings.eraser_token.is_some(),
         blocker = settings.blocker_token.is_some(),
         report_reader = settings.report_reader_token.is_some(),
+        project_reader = settings.project_reader_token.is_some(),
         "the run routes listen"
     );
     let tokens = Arc::new(run_route_tokens(settings));
@@ -1172,7 +1182,7 @@ async fn run_routes(
     if settings.report_reader_token.is_some() {
         let (lists, opens) = (Arc::clone(app), Arc::clone(app));
         router = router.merge(orch_credential_broker::report_router(
-            tokens,
+            Arc::clone(&tokens),
             move |page: orch_credential_broker::ReportPageAsk| {
                 orch_api::list_answer_reports_for_service(
                     Arc::clone(&lists),
@@ -1181,6 +1191,20 @@ async fn run_routes(
                 )
             },
             move |id| orch_api::open_answer_report_for_service(Arc::clone(&opens), id),
+        ));
+    }
+    if settings.project_reader_token.is_some() {
+        let app = Arc::clone(app);
+        router = router.merge(orch_credential_broker::project_router(
+            tokens,
+            move |ask: orch_credential_broker::ProjectAccessAsk| {
+                orch_api::project_access_for_service(
+                    Arc::clone(&app),
+                    ask.project_id,
+                    ask.thread_id,
+                    ask.subject,
+                )
+            },
         ));
     }
     Ok(Some((listener, router)))
@@ -1455,6 +1479,10 @@ fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens 
     };
     let tokens = match &settings.report_reader_token {
         Some(reader) => tokens.with_report_reader(reader.expose_secret()),
+        None => tokens,
+    };
+    let tokens = match &settings.project_reader_token {
+        Some(reader) => tokens.with_project_reader(reader.expose_secret()),
         None => tokens,
     };
     match &settings.meter_token {
@@ -2130,6 +2158,7 @@ mod tests {
             eraser_token: None,
             blocker_token: None,
             report_reader_token: None,
+            project_reader_token: None,
             injector_token: injector.map(|token| SecretString::from(token.to_owned())),
         }
     }

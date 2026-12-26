@@ -79,6 +79,10 @@ pub const STEP_ICONS: [&str; 15] = [
 /// an icon says where a step came from, and an agent does not get to say it came from a tool
 /// server.
 pub const MCP_SERVER_ICON_PREFIX: &str = "mcp-server:";
+/// The icon of a step that is an agent's call of a memory tool (ADR 0091). Only the orchestrator's own steps may have
+/// it, so it says for certain that the step's input and output may hold words of the person's notes
+/// ([`AgentStepData::without_note_words`]).
+pub const MEMORY_STEP_ICON: &str = "memory";
 /// Longest server id after [`MCP_SERVER_ICON_PREFIX`], in bytes.
 const MAX_ICON_SERVER_BYTES: usize = 64;
 
@@ -218,7 +222,8 @@ pub struct StepReport {
     pub label: String,
     /// Where it stands.
     pub state: StepState,
-    /// A name from [`STEP_ICONS`] (the orchestrator's own steps may also name an MCP server).
+    /// A name from [`STEP_ICONS`] (the orchestrator's own steps may also name an MCP server, or
+    /// [`MEMORY_STEP_ICON`]).
     pub icon: Option<String>,
     /// More words: the failure, the result.
     pub detail: Option<String>,
@@ -234,7 +239,7 @@ pub struct StepReport {
 pub enum StepSource {
     /// An agent's `steps/v1` report: the icon is one of [`STEP_ICONS`] or none.
     Agent,
-    /// The orchestrator's own: also `mcp-server:<id>`.
+    /// The orchestrator's own: also `mcp-server:<id>` and [`MEMORY_STEP_ICON`].
     Orchestrator,
 }
 
@@ -277,6 +282,25 @@ pub struct AgentStepData {
     pub io_dropped: bool,
 }
 
+impl AgentStepData {
+    /// Whether the step is an agent's call of a memory tool: its input or its output may hold the words of a person's
+    /// notes.
+    pub fn is_memory(&self) -> bool {
+        self.icon.as_deref() == Some(MEMORY_STEP_ICON)
+    }
+
+    /// The step with no words of a person's note: what a fork, an export and a reader of a shared thread get, because
+    /// a note never travels with a thread (ADR 0091, decision 7). Any other step is unchanged.
+    pub fn without_note_words(mut self) -> Self {
+        if self.is_memory() {
+            self.detail = None;
+            self.input = None;
+            self.output = None;
+        }
+        self
+    }
+}
+
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -288,14 +312,16 @@ fn is_icon(icon: &str, source: StepSource) -> bool {
     match source {
         StepSource::Agent => false,
         StepSource::Orchestrator => {
-            icon.strip_prefix(MCP_SERVER_ICON_PREFIX)
-                .is_some_and(|server| {
-                    !server.is_empty()
-                        && server.len() <= MAX_ICON_SERVER_BYTES
-                        && server
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-                })
+            icon == MEMORY_STEP_ICON
+                || icon
+                    .strip_prefix(MCP_SERVER_ICON_PREFIX)
+                    .is_some_and(|server| {
+                        !server.is_empty()
+                            && server.len() <= MAX_ICON_SERVER_BYTES
+                            && server.bytes().all(|b| {
+                                b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')
+                            })
+                    })
         }
     }
 }

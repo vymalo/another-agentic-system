@@ -227,18 +227,30 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         who: &impl Requester,
     ) -> Result<(), AppError> {
+        self.check_block_as(access, who.user()).await
+    }
+
+    /// [`check_block`](Self::check_block) for a caller that holds the access and not who asked for it.
+    pub(super) async fn check_block_of(&self, access: &Access<'_>) -> Result<(), AppError> {
+        self.check_block_as(access, access.user()).await
+    }
+
+    /// Whether `person` is blocked, for a caller that is no person. `false` without a `killSwitch` section.
+    pub(super) async fn person_is_blocked(&self, person: &UserId) -> Result<bool, AppError> {
+        match self.cfg.kill_switch.as_ref() {
+            Some(settings) => settings.store.is_blocked(person).await.map_err(store_error),
+            None => Ok(false),
+        }
+    }
+
+    async fn check_block_as(&self, access: &Access<'_>, user: &UserId) -> Result<(), AppError> {
         let Some(settings) = self.cfg.kill_switch.as_ref() else {
             return Ok(());
         };
         if access.has(Permission::Admin) {
             return Ok(());
         }
-        if settings
-            .store
-            .is_blocked(who.user())
-            .await
-            .map_err(store_error)?
-        {
+        if settings.store.is_blocked(user).await.map_err(store_error)? {
             Err(AppError::Block(BlockRefusal::Blocked))
         } else {
             Ok(())
@@ -342,6 +354,11 @@ impl<P: Ports> App<P> {
                 tracing::warn!(thread = %thread.id, "a job of a blocked person could not be stopped");
                 failed.get_or_insert(e);
             }
+        }
+        // and what they asked in the chats of shared projects (ADR 0139): the runs of the others there go on
+        if let Err(e) = self.sweep_projects_of(person).await {
+            tracing::warn!(error = %orch_core::report(&e), "the runs of a blocked person in shared projects could not all be stopped");
+            failed.get_or_insert(e);
         }
         failed.map_or(Ok(()), Err)
     }

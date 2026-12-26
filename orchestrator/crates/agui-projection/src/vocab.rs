@@ -128,6 +128,12 @@ pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
 /// changed it (a person, or an agent the thread runs).
 pub const ACTIVITY_COMMENT: &str = "vymalo.comment";
 
+/// Activity type of a note about the person that the thread's agent saved or forgot (`vymalo.memory`, ADR 0091,
+/// `docs/api/memory-v1.md`). Its id is `memory-<noteId>` and it `replace`s: the latest word on that note. The content
+/// is `{noteId, change, at}`; `change` is `saved` or `forgotten`. **It carries no words**: a client reads the person's
+/// notes (`listMyMemories`), so a note deleted for good is not kept in the log. The actor of the frame is the agent.
+pub const ACTIVITY_MEMORY: &str = "vymalo.memory";
+
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// member names only and never the note.
@@ -227,9 +233,18 @@ pub const STOPPED_KEY: &str = "vymalo.stopped";
 pub const SEND_KEY: &str = "vymalo.send";
 
 /// Metadata key of how a message reached an agent that was working (ADR 0036): `"steer"` or
-/// `"interrupt"`, on the `TEXT_MESSAGE_START` of a user message the core logged with that
-/// `delivery`. Absent on every other message (and on every log written before the field existed).
+/// `"interrupt"`, or `"wait"` in a chat of a shared project (ADR 0139), on the `TEXT_MESSAGE_START`
+/// of a user message the core logged with that `delivery`. Absent on every other message (and on every log written before the field existed).
 pub const DELIVERY_KEY: &str = "vymalo.delivery";
+
+/// Metadata key of a person of a shared project (ADR 0139), by their id in it: on the
+/// `TEXT_MESSAGE_START` of a message, who wrote it; on a `RUN_STARTED`, whom the run works for. Only in
+/// a chat of a project.
+pub const PERSON_KEY: &str = "vymalo.person";
+
+/// The `CUSTOM` event that says what became of a message that waited in a chat of a shared project
+/// (ADR 0139): `{messageId, person, outcome, at}`, `outcome` one of `started`, `expired`, `left`.
+pub const CUSTOM_WAITING: &str = "vymalo.waiting";
 
 /// Metadata key of the agents a person mentioned in a message (ADR 0026, `mentions/v1`): the
 /// references as the `user_message` stores them, `[{agentId, label, start, end, cardUrl?}]`

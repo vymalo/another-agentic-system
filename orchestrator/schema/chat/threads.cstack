@@ -111,6 +111,7 @@ type Thread {
   target AgentTarget
   state ThreadState
   tools Json?
+  memory Boolean?
   job ThreadJob?
   share ThreadShare?
   createdAt String

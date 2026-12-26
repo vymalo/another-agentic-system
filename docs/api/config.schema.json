@@ -2911,6 +2911,10 @@
           "$ref": "#/$defs/SecretRef",
           "description": "The token of the operator's pod-minute meter: the one caller of `GET /internal/runs/{run}/account`, which answers the person's identity-provider `sub` (ADR 0108). **Refused unless `auth.jwt.userClaim` is `sub`** (exit 78 naming this key): a deployment that keys its people by e-mail has no account to give the meter. At least 32 bytes, and not the token of another caller. Absent: nobody may ask."
         },
+        "projectReader": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The token of the service that counts what a shared project uses: the one caller of `POST /internal/projects/access`, and it may do nothing else. It names a person by the identity provider's `sub`. **Refused without `projects`, and unless people are known by their `sub`** (exit 78 naming this key). At least 32 bytes, and not the token of another caller. Absent: there is no such route."
+        },
         "reportReader": {
           "$ref": "#/$defs/SecretRef",
           "description": "The token of the service through which an operator's support staff read the reports on an answer: the one caller of `GET /internal/answer-reports` and `/{id}`, and it may do nothing else. The list holds no question, answer or note; one report holds all three. Neither names the person. At least 32 bytes, and not the token of another caller. Absent: there is no such route."

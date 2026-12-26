@@ -65,6 +65,7 @@ pub use app::{
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,
 };
+pub use app::{AgentMemory, NoteAnswer, NoteCall, NoteFailure};
 pub use app::{
     AnswerReportRequest, AnswerReportStats, CommentPage, NewComment, PinChange, SafetyStopStats,
     TeamRosterView,
@@ -96,7 +97,10 @@ pub use app::{
     IssuedCloudAgentInvitation, PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told,
     notify_row_id,
 };
-pub use app::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectUsage, SeenProject};
+pub use app::{
+    IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectThread,
+    ProjectThreadPage, ProjectUsage, SeenProject,
+};
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };

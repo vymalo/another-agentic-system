@@ -117,7 +117,8 @@ fn refused(auth: &impl RunCallerAuth, headers: &HeaderMap) -> Option<Response> {
             | RunCaller::Injector
             | RunCaller::Meter
             | RunCaller::Eraser
-            | RunCaller::Blocker,
+            | RunCaller::Blocker
+            | RunCaller::ProjectReader,
         ) => Some(refuse(StatusCode::NOT_FOUND, "not_found")),
         None => Some(unauthenticated()),
     }

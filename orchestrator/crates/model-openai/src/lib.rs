@@ -56,6 +56,8 @@ const MAX_ERROR_CHARS: usize = 300;
 const PROMPT_USER_SIGNATURE: HeaderName = HeaderName::from_static("prompt-user-signature");
 /// The header the binding of that envelope goes in, as the orchestrator stored it (base64url).
 const PROMPT_BINDING: HeaderName = HeaderName::from_static("prompt-binding");
+/// The header the statement of a shared project's owner goes in: by it the call counts for the owner.
+const PROJECT_PLEDGE: HeaderName = HeaderName::from_static("project-pledge");
 /// The gateway's error code for a signed prompt that is too old.
 const CODE_PROMPT_EXPIRED: &str = "prompt_expired";
 /// The gateway's error code for a signed prompt it refuses.
@@ -525,6 +527,7 @@ impl Endpoint {
         };
         let user_signature = sensitive(signed.envelope.as_str())?;
         let binding = sensitive(binding.as_str())?;
+        let pledge = signed.pledge.as_deref().map(sensitive).transpose()?;
         let json = serde_json::to_vec(&body)
             .map_err(|_| ModelError::Rejected("the request cannot be written".to_owned()))?;
         // The call is signed in process with the orchestrator's own leaf (ADR 0126), and sent only then.
@@ -554,6 +557,9 @@ impl Endpoint {
             .header(CONTENT_TYPE, call.media_type)
             .header(PROMPT_USER_SIGNATURE, user_signature)
             .header(PROMPT_BINDING, binding);
+        if let Some(pledge) = pledge {
+            post = post.header(PROJECT_PLEDGE, pledge);
+        }
         if let Some(head) = call.stream_header {
             post = post.header(STREAM_HEADER, head);
         }
@@ -598,6 +604,7 @@ impl Endpoint {
         };
         let user_signature = sensitive(signed.envelope.as_str())?;
         let binding = sensitive(binding.as_str())?;
+        let pledge = signed.pledge.as_deref().map(sensitive).transpose()?;
         let (boundary, form) = transcription_form(&request.model, &request.wav);
         let content_type = format!("multipart/form-data; boundary={boundary}");
         let Some(signing) = signing else {
@@ -626,6 +633,9 @@ impl Endpoint {
             .header(CONTENT_TYPE, call.media_type)
             .header(PROMPT_USER_SIGNATURE, user_signature)
             .header(PROMPT_BINDING, binding);
+        if let Some(pledge) = pledge {
+            post = post.header(PROJECT_PLEDGE, pledge);
+        }
         if let Some(head) = call.stream_header {
             post = post.header(STREAM_HEADER, head);
         }

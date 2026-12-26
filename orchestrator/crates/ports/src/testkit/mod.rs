@@ -139,6 +139,7 @@ macro_rules! thread_store_conformance {
             a_commit_can_finish_the_claimed_row_with_what_it_writes
             fork_copies_the_parents_log_up_to_the_cut
             a_fork_commits_its_own_events_and_outbox_after_the_copy a_fork_at_zero_copies_nothing
+            a_fork_copies_no_words_of_the_persons_notes
             a_refused_fork_writes_nothing list_hides_edits_unless_asked fork_family_follows_edits
             a_shared_thread_is_found_by_its_nonce a_revoked_share_is_not_found
             a_reshared_thread_is_found_by_its_new_nonce_only a_fork_of_a_shared_thread_is_private
@@ -164,6 +165,9 @@ macro_rules! thread_store_conformance {
             a_version_conflict_deletes_nothing
             purges_are_claimed_under_a_lease_and_finished
             a_forgotten_purge_owner_is_gone_from_their_rows_only
+            redacted_events_keep_their_place_and_lose_their_words
+            a_redaction_takes_the_finished_outbox_rows_of_its_thread
+            the_unsettled_threads_of_projects_are_found_in_pages
             purge_claimers_never_share_a_row
             a_child_thread_is_made_with_its_first_commit_and_says_whose_child_it_is
             a_session_has_one_child_and_a_second_open_writes_nothing

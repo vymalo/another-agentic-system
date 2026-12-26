@@ -41,6 +41,7 @@ mod parts;
 mod pick;
 mod pricing;
 mod project;
+mod project_chat;
 pub mod prompt;
 mod prompt_signature;
 mod questions;
@@ -175,8 +176,9 @@ pub use locale::{
 };
 pub use memory::{
     ForgetInput, Grant, InvalidSettings, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES,
-    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemorySettings, MemoryTool, Note,
-    ReadInput, ReadResult, Refusal, SaveInput, ThreadSwitch, check_call, listed,
+    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemoryNotedData, MemorySettings,
+    MemorySwitchedData, MemoryTool, Note, NoteChange, ReadInput, ReadResult, Refusal, SaveInput,
+    ThreadSwitch, check_call, listed, switched_by,
 };
 pub use mention::{MAX_MENTION_LABEL_UNITS, MAX_MENTIONS, Mention, utf16_len};
 pub use mission::{
@@ -225,6 +227,10 @@ pub use project::{
     ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause, ProjectPerson,
     ProjectPersonId, ProjectRefusal, ProjectRole,
 };
+pub use project_chat::{
+    MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectReaders,
+    ProjectThreads, WAITING_FOR, WaitingMessage, WaitingOutcome,
+};
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{
     AnswerCode, AnswerError as QuestionAnswerError, AnswerOutcome, FileLookup,
@@ -257,9 +263,9 @@ pub use share::{
 pub use step::{
     AgentStepData, MAX_OPEN_STEPS, MAX_STEP_DEPTH, MAX_STEP_DETAIL_CHARS, MAX_STEP_ID_BYTES,
     MAX_STEP_IO_BYTES_PER_JOB, MAX_STEP_LABEL_CHARS, MAX_STEP_UPDATES, MAX_STEPS_PER_JOB,
-    MCP_SERVER_ICON_PREFIX, STEP_ICONS, STEP_INPUT_MAX_BYTES, STEP_INPUT_STRING_MAX_CHARS,
-    STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
-    StepState, record_step,
+    MCP_SERVER_ICON_PREFIX, MEMORY_STEP_ICON, STEP_ICONS, STEP_INPUT_MAX_BYTES,
+    STEP_INPUT_STRING_MAX_CHARS, STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput,
+    StepPhase, StepReport, StepSource, StepState, record_step,
 };
 pub use step_artifacts::{
     ChangedFile, FileStatus, FilesChanged, MAX_CHANGED_FILES, MAX_CHANGED_PATH_BYTES,
@@ -319,7 +325,9 @@ pub use tools::{
     AttachedServer, MAX_ATTACHED_SERVERS, MAX_SERVER_ID_BYTES, ToolsData, ToolsError, attached_by,
     check_servers, is_valid_server_id,
 };
-pub use transition::{Command, EventDraft, Input, TransitionError, start_thread, transition};
+pub use transition::{
+    Command, EventDraft, Input, TransitionError, may_start_waiting, start_thread, transition,
+};
 pub use trusted::{
     MAX_TRUSTED_EXPIRES_IN_DAYS, MAX_TRUSTED_NAME_CHARS, MAX_TRUSTED_SCOPE_BYTES,
     MAX_TRUSTED_SCOPES, TRUSTED_COMPONENTS_EXTENSION, TrustedComponent, TrustedComponentsOffer,

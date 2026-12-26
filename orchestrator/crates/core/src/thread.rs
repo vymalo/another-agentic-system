@@ -235,7 +235,7 @@ pub struct ThreadRecord {
     pub state: ThreadState,
     /// The job ledger. Serialised as the contract `Thread.job`, the part of it clients see, and
     /// only under an active gate; the servers attached to the thread (`job.tools`) are the contract
-    /// `Thread.tools`, whatever the gate.
+    /// `Thread.tools`, whatever the gate, and the memory switch (`job.memory`) is `Thread.memory`, present when on.
     pub job: Job,
     /// Optimistic-concurrency version (never serialised).
     pub version: i64,
@@ -305,6 +305,8 @@ impl Serialize for ThreadRecord {
             job: Option<JobView>,
             #[serde(skip_serializing_if = "<[String]>::is_empty")]
             tools: &'a [String],
+            #[serde(skip_serializing_if = "is_false")]
+            memory: bool,
             #[serde(skip_serializing_if = "Option::is_none")]
             forked_from: Option<&'a ForkedFrom>,
             #[serde(skip_serializing_if = "is_false")]
@@ -355,6 +357,7 @@ impl Serialize for ThreadRecord {
             state: self.state,
             job: self.job.view(),
             tools: &self.job.tools,
+            memory: self.job.memory,
             forked_from: self.forked_from.as_ref(),
             pinned: self.pinned_at.is_some(),
             archived: self.archived_at.is_some(),

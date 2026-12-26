@@ -691,12 +691,7 @@ async fn a_person_owns_at_most_twenty_projects() {
 async fn what_is_not_built_is_off() {
     let api = start(true).await;
     let (path, _) = api.project().await;
-    for (method, at) in [
-        ("GET", "/usage"),
-        ("GET", "/threads"),
-        ("POST", "/line"),
-        ("GET", "/agents"),
-    ] {
+    for (method, at) in [("GET", "/usage"), ("POST", "/line"), ("GET", "/agents")] {
         api.ask("ana", method, &format!("{path}{at}"), None)
             .await
             .refused(404, "projects_off");

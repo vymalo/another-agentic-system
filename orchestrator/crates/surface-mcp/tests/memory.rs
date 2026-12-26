@@ -78,6 +78,7 @@ async fn notes(h: &Harness, user: &str, notes: &[(&str, &str)]) {
                 &UserId::new(user),
                 &SaveInput((*text).to_owned()),
                 by,
+                None,
                 &id,
                 at,
             )
@@ -258,6 +259,9 @@ async fn a_memory_key_does_nothing_else_and_another_credential_reads_no_memory()
         app.delete_my_memory(&who, "m-person0").await.err(),
         app.my_memory_settings(&who).await.err(),
         app.set_my_memory_grant(&who, "coder", true, true)
+            .await
+            .err(),
+        app.set_thread_memory(&who, orch_core::ThreadId(uuid::Uuid::now_v7()), true)
             .await
             .err(),
     ] {

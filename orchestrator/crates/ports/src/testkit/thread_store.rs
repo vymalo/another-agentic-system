@@ -3129,6 +3129,7 @@ fn signed_prompt(envelope: &str) -> orch_core::SignedPrompt {
         binding: Some("hVgg_binding-as-sent".to_owned().into()),
         content: None,
         forwarded_props: None,
+        pledge: None,
     }
 }
 
@@ -3627,6 +3628,39 @@ fn catalog_data(version: u32, tag: &str) -> UiCatalogData {
     }
 }
 
+/// A chat of a shared project in which one message waits, with every field of it.
+fn chat_of_a_project() -> orch_core::ProjectChat {
+    let person = |n| orch_core::ProjectPersonId(uuid::Uuid::from_u128(n));
+    let mut chat = orch_core::ProjectChat::new(person(1));
+    chat.asker = person(2);
+    chat.waiting.push(orch_core::WaitingMessage {
+        person: person(3),
+        message_id: "m-9".to_owned(),
+        at: "2027-01-01T00:00:00.000001Z".parse().unwrap(),
+        answers: true,
+        text: "and the bus?".to_owned(),
+        origin: orch_core::Origin::Agui,
+        parts: Vec::new(),
+        mentions: Vec::new(),
+        tier: Some(orch_core::AccessTier::Edits),
+        tier_cap: Some(orch_core::AccessTier::Plan),
+        network: orch_core::NetworkPin::default(),
+        locale: None,
+        pick: Some(ModelPick::model("fast").unwrap()),
+        signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..d2FpdHM")),
+        client: Some("another-direct".to_owned()),
+        subject: Some("subject-of-the-waiting-message".to_owned()),
+        edge: Some(orch_core::EdgeClient::from_stamp(Some("web"), None)),
+        token_cap: Some(orch_core::TokenCap {
+            max: 5,
+            code: "over_limit".to_owned(),
+        }),
+        sandbox_caps: None,
+        unproven: None,
+    });
+    chat
+}
+
 /// A job that uses every field of the ledger.
 fn busy_job() -> Job {
     let mut catalog = UiCatalogLedger::default();
@@ -3640,6 +3674,10 @@ fn busy_job() -> Job {
         after_stop_network: orch_core::NetworkPin::default(),
         // whose words are in the conversation decides what may be read for the person: it survives a restart
         outside_words: true,
+        // ADR 0091: the switch is the conversation's, and survives a restart too
+        memory: true,
+        // ADR 0139: who asked in a chat of a shared project and what waits there, signature and subject with it
+        project: Some(Box::new(chat_of_a_project())),
         // ADR 0087: the latest message's prompt is the job's, saved with it
         signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,
@@ -7133,6 +7171,73 @@ async fn fork<S: ThreadStore>(
         .await
 }
 
+/// The words of a person's notes never travel with a thread (ADR 0091, decision 7): the copy of a step that called a
+/// memory tool says that it ran and holds no input, output or detail. Any other step is copied whole, and the parent
+/// keeps its own.
+pub async fn a_fork_copies_no_words_of_the_persons_notes<S: ThreadStore>(store: S) {
+    use orch_core::{AgentStepData, StepKind, StepOutput, StepPhase, StepState};
+    let step = |id: &str, icon: &str| {
+        let input = serde_json::json!({"text": "I deploy with Helm"});
+        EventBody::AgentStep(AgentStepData {
+            id: id.to_owned(),
+            path: Vec::new(),
+            kind: StepKind::Tool,
+            label: format!("label of {id}"),
+            state: StepState::Completed,
+            phase: StepPhase::End,
+            icon: Some(icon.to_owned()),
+            detail: Some("a detail".to_owned()),
+            input: input.as_object().cloned(),
+            output: Some(StepOutput {
+                text: "I deploy with Helm".to_owned(),
+                ..StepOutput::default()
+            }),
+            io_dropped: false,
+        })
+    };
+    let bodies = [
+        step("tool-1", orch_core::MEMORY_STEP_ICON),
+        step("tool-2", "read"),
+    ];
+    let events = bodies
+        .iter()
+        .map(|body| NewEvent {
+            at: at(1),
+            actor: Actor::agent(&AgentId::new("coder"), None),
+            body: body.clone(),
+            idempotency_key: None,
+        })
+        .collect();
+    let mut new = new_thread(&alice(), 1);
+    new.now = at(1);
+    store
+        .create_thread(new, commit(ThreadState::Done, events, vec![]))
+        .await
+        .unwrap();
+    fork(
+        &store,
+        1,
+        2,
+        2,
+        orch_core::ForkKind::Fork,
+        5,
+        vec![],
+        vec![],
+    )
+    .await
+    .unwrap();
+    let copied = store.list_events(thread_id(2), 0, 10).await.unwrap();
+    let EventBody::AgentStep(memory) = &copied[0].body else {
+        panic!("the step is copied")
+    };
+    assert_eq!(memory.label, "label of tool-1");
+    assert_eq!(memory.icon.as_deref(), Some(orch_core::MEMORY_STEP_ICON));
+    assert!(memory.input.is_none() && memory.output.is_none() && memory.detail.is_none());
+    assert_eq!(copied[1].body, bodies[1], "another step is copied whole");
+    let parent = store.list_events(thread_id(1), 0, 10).await.unwrap();
+    assert_eq!(parent[0].body, bodies[0], "the parent keeps its own");
+}
+
 /// A fork is a new thread whose log starts with the parent's events up to the cut, as they are,
 /// then its own: the same seq, time, actor and data, no idempotency key; the thread says where it
 /// came from, has its own binding, and the parent is untouched.
@@ -9025,6 +9130,121 @@ fn claim_of(n: u128, owner: Option<UserId>) -> PurgeClaim {
         thread: thread_id(n),
         owner,
     }
+}
+
+/// The words of a person whose account is erased leave the log and the search; the events keep their place, and nothing else
+/// changes. An event of another kind and one that is not there are passed over.
+pub async fn redacted_events_keep_their_place_and_lose_their_words<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    let before = store.list_events(thread_id(1), 0, 100).await.unwrap();
+    let said = before
+        .iter()
+        .find(|e| matches!(&e.body, EventBody::UserMessage(m) if !m.text.is_empty()))
+        .expect("the seed says something");
+    let bare = said.body.without_words().unwrap();
+    let other = EventBody::ThreadTitled(orch_core::ThreadTitledData {
+        title: "x".to_owned(),
+        source: orch_core::TitledBy::User,
+    });
+    let wrong_kind = before
+        .iter()
+        .find(|e| e.seq != said.seq)
+        .map_or(900, |e| e.seq);
+    let changes = [(said.seq, bare.clone()), (wrong_kind, other), (901, bare)];
+    for _ in 0..2 {
+        store.redact_events(thread_id(1), &changes).await.unwrap();
+        let after = store.list_events(thread_id(1), 0, 100).await.unwrap();
+        assert_eq!(after.len(), before.len());
+        for (old, new) in before.iter().zip(&after) {
+            assert_eq!((old.seq, old.at, &old.actor), (new.seq, new.at, &new.actor));
+            if old.seq == said.seq {
+                assert!(matches!(&new.body, EventBody::UserMessage(m) if m.text.is_empty()));
+            } else {
+                assert_eq!(old.body, new.body);
+            }
+        }
+    }
+    assert_eq!(
+        store.list_events(thread_id(2), 0, 100).await.unwrap().len(),
+        before.len(),
+        "another thread is left alone"
+    );
+}
+
+/// With the words go the finished rows that hold what was sent to the agent; an open row stays.
+pub async fn a_redaction_takes_the_finished_outbox_rows_of_its_thread<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    let rows = store.list_open_outbox(thread_id(1)).await.unwrap();
+    assert!(!rows.is_empty(), "the seed sends something");
+    store.redact_events(thread_id(1), &[]).await.unwrap();
+    assert_eq!(store.list_open_outbox(thread_id(1)).await.unwrap(), rows);
+    let claimed = store
+        .claim_outbox("w", at(50), LEASE, 10, crate::ClaimOrder::Fair)
+        .await
+        .unwrap();
+    for row in &claimed {
+        let lease = Lease {
+            id: row.id,
+            owner: "w".to_owned(),
+            attempt: row.attempts,
+        };
+        assert!(
+            store
+                .complete_outbox(&lease, OutboxFinal::Delivered, at(51))
+                .await
+                .unwrap()
+        );
+    }
+    store.redact_events(thread_id(1), &[]).await.unwrap();
+    for row in claimed {
+        let left = store.get_outbox(row.id).await.unwrap();
+        assert_eq!(left.is_some(), row.thread_id != thread_id(1));
+    }
+}
+
+/// The threads of projects that work or where a message waits are found, and no person's thread is.
+pub async fn the_unsettled_threads_of_projects_are_found_in_pages<S: ThreadStore>(store: S) {
+    let key = |n: u128| {
+        orch_core::ProjectThreads::Everyone(orch_core::ProjectId(uuid::Uuid::from_u128(n))).owner()
+    };
+    seed(&store, &alice(), 1).await;
+    for n in [2, 3, 4, 5] {
+        seed(&store, &key(1), n).await;
+    }
+    let person = orch_core::ProjectPersonId(uuid::Uuid::from_u128(9));
+    for (n, state, waits) in [
+        (2, ThreadState::Done, false),
+        (3, ThreadState::Done, true),
+        (4, ThreadState::Blocked, false),
+    ] {
+        let thread = store.get_thread(None, thread_id(n)).await.unwrap().unwrap();
+        let mut chat = orch_core::ProjectChat::new(person);
+        if waits {
+            chat.waiting = vec![
+                serde_json::from_value(serde_json::json!({
+                    "person": person, "messageId": "m", "at": at(1), "text": "words"
+                }))
+                .unwrap(),
+            ];
+        }
+        let mut job = thread.job.clone();
+        job.project = Some(Box::new(chat));
+        let mut change = commit(state, Vec::new(), Vec::new());
+        change.job = Some(job);
+        store
+            .commit(thread.id, thread.version, change)
+            .await
+            .unwrap();
+    }
+    let all = store.unsettled_project_threads(None, 10).await.unwrap();
+    assert_eq!(all, [thread_id(3), thread_id(4), thread_id(5)]);
+    let page = store
+        .unsettled_project_threads(Some(thread_id(3)), 1)
+        .await
+        .unwrap();
+    assert_eq!(page, [thread_id(4)]);
 }
 
 /// An account erase takes a person's name off their purge rows and nobody else's; the rows stay.

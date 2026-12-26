@@ -372,7 +372,10 @@ impl TeamEvent {
             | EventBody::ToolApprovalAnswered(_)
             | EventBody::TeamSummary(_)
             | EventBody::RunLimited(_)
-            | EventBody::CommentChanged(_) => None,
+            | EventBody::CommentChanged(_)
+            | EventBody::MemorySwitched(_)
+            | EventBody::MemoryNoted(_)
+            | EventBody::MessageWaited(_) => None,
         }
     }
 }

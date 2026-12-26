@@ -66,6 +66,7 @@ type ProjectRow = (
     String,
     bool,
     Option<Uuid>,
+    bool,
     Timestamp,
     Timestamp,
     serde_json::Value,
@@ -78,14 +79,25 @@ fn rows_of<T: DeserializeOwned>(rows: serde_json::Value) -> Result<Vec<T>, Store
 }
 
 fn decode(row: ProjectRow) -> Result<Project, StoreError> {
-    let (id, name, about, chat_memory, offered_to, created_at, updated_at, people, invitations) =
-        row;
+    let (
+        id,
+        name,
+        about,
+        chat_memory,
+        offered_to,
+        closing,
+        created_at,
+        updated_at,
+        people,
+        invitations,
+    ) = row;
     Ok(Project {
         id: ProjectId(id),
         name,
         about,
         chat_memory,
         offered_to: offered_to.map(ProjectPersonId),
+        closing,
         created_at,
         updated_at,
         people: rows_of::<PersonRow>(people)?
@@ -119,7 +131,8 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
 macro_rules! read_projects {
     ($rest:literal) => {
         concat!(
-            "SELECT p.id, p.name, p.about, p.chat_memory, p.offered_to, p.created_at, p.updated_at, \
+            "SELECT p.id, p.name, p.about, p.chat_memory, p.offered_to, p.closing, \
+               p.created_at, p.updated_at, \
                (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.joined_at, x.id), '[]') \
                 FROM project_people x WHERE x.project = p.id), \
                (SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.created_at, i.id), '[]') \
@@ -242,14 +255,15 @@ async fn write_changes(
 
 async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     query(
-        "INSERT INTO projects (id, name, about, chat_memory, offered_to, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO projects (id, name, about, chat_memory, offered_to, closing, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(project.id.0)
     .bind(project.name.as_str())
     .bind(project.about.as_str())
     .bind(project.chat_memory)
     .bind(project.offered_to.map(|p| p.0))
+    .bind(project.closing)
     .bind(to_db(project.created_at))
     .bind(to_db(project.updated_at))
     .execute(&mut **tx)
@@ -290,7 +304,7 @@ async fn change_in(
         Ok(ProjectFate::Keep) => {
             query(
                 "UPDATE projects SET name = $2, about = $3, chat_memory = $4, offered_to = $5, \
-                   updated_at = $6 WHERE id = $1",
+                   updated_at = $6, closing = $7 WHERE id = $1",
             )
             .bind(id.0)
             .bind(after.name.as_str())
@@ -298,6 +312,7 @@ async fn change_in(
             .bind(after.chat_memory)
             .bind(after.offered_to.map(|p| p.0))
             .bind(to_db(after.updated_at))
+            .bind(after.closing)
             .execute(&mut **tx)
             .await
             .map_err(store_err)?;

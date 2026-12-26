@@ -215,6 +215,11 @@ impl Projects {
         Ok(self.rows.change(id, change).await??)
     }
 
+    /// Every project `person` is or was in, for an account erase.
+    pub(crate) async fn ever_of(&self, person: &UserId) -> Result<Vec<Project>, AppError> {
+        Ok(self.rows.of_person(person, true).await?)
+    }
+
     /// Forgets `person` in every project they are or were in (an account erase), and says how many there were.
     pub(crate) async fn forget(
         &self,

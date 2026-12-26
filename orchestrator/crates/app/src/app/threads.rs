@@ -3,8 +3,8 @@
 
 use orch_core::{
     Actor, AgentId, Command, DescriptionSource, EventBody, EventDraft, GatePolicy, Input, Job,
-    ModelPick, ThreadId, ThreadRecord, ThreadState, TitleSource, check_description, check_title,
-    start_thread, transition,
+    ModelPick, Snapshot, ThreadId, ThreadRecord, ThreadState, TitleSource, check_description,
+    check_title, start_thread, transition,
 };
 use orch_ports::{
     Admission, Arrangement, Clock, CommitOutcome, IdGen, MainThread, NewThreadRecord, Ports,
@@ -12,6 +12,7 @@ use orch_ports::{
 };
 use tokio::time::Instant;
 
+use super::agent_memory::switch_memory;
 use super::limits::StartedTerms;
 use super::tools::is_somebody_elses;
 use super::{
@@ -258,6 +259,15 @@ impl<P: Ports> App<P> {
             next = after;
             cmds.extend(attach);
         }
+        // A new thread with an agent the person let use their notes starts with the switch on (ADR 0091, amended
+        // 2026-12-25), in the same commit, so the agent's first call finds it. Not a temporary chat, and not one
+        // that somebody else's words are in.
+        if !inbound.temporary
+            && !next.job.outside_words
+            && self.starts_with_memory(who, &req.target.agent_id).await
+        {
+            next = switch_memory(next, &mut cmds, Actor::system(), true)?;
+        }
         let title = req
             .title
             .filter(|t| !t.trim().is_empty())
@@ -357,7 +367,7 @@ impl<P: Ports> App<P> {
     /// included. A second call, a racing twin's too, answers the first.
     ///
     /// The thread is made as a thread of the person's like any other, under the agent's gate and on the
-    /// person's own agent, and holds no event: it is `done`, and the person's first message is the next
+    /// person's own agent, and holds no message: it is `done`, and the person's first message is the next
     /// job, as on a thread an imported firing made. Its title is the agent's id;
     /// a person may rename it. A fork and a helper session of it nest under it and are not main.
     ///
@@ -397,15 +407,15 @@ impl<P: Ports> App<P> {
         job.route = route;
         started.keep_on(&mut job);
         job.thread_edge_client = who.edge_client().cloned();
-        let commit = self.build_commit(
-            &target,
-            ThreadState::Done,
-            Some(job),
-            Vec::new(),
-            None,
-            None,
-            now,
-        );
+        // the switch of a new thread, as for any other (ADR 0091, amended 2026-12-25)
+        let mut cmds = Vec::new();
+        let on = self.starts_with_memory(who, &agent).await;
+        let made = Snapshot {
+            state: ThreadState::Done,
+            job,
+        };
+        let made = switch_memory(made, &mut cmds, Actor::system(), on)?;
+        let commit = self.build_commit(&target, made.state, Some(made.job), cmds, None, None, now);
         let id = ThreadId(self.ports.ids().new_id());
         let new = NewThreadRecord {
             id,
@@ -630,7 +640,7 @@ impl<P: Ports> App<P> {
             .get_thread(None, id)
             .await?
             .ok_or(AppError::NotFound)?;
-        self.for_reading(&access, Permission::ThreadRead, thread)
+        self.readable(&access, Permission::ThreadRead, thread).await
     }
 
     /// Renames one of the user's threads, whatever state it is in (a finished thread too: the
@@ -649,15 +659,18 @@ impl<P: Ports> App<P> {
         id: ThreadId,
         title: &str,
     ) -> Result<ThreadRecord, AppError> {
-        let record = self.writable_thread(&self.access(who), id).await?;
+        let (record, seat) = self.writable(&self.access(who), id).await?;
         let title = check_title(title).map_err(|e| AppError::Invalid(e.to_string()))?;
         if record.title == title && record.job.title.source() == TitleSource::User {
             return Ok(record);
         }
-        let input = Input::Rename {
-            user: who.user().clone(),
-            title,
-        };
+        let input = self.sent_by(
+            seat.as_ref(),
+            Input::Rename {
+                user: who.user().clone(),
+                title,
+            },
+        );
         match self.apply(id, input, None, None, None).await? {
             ApplyOutcome::Applied { thread, .. } => Ok(thread),
             ApplyOutcome::Duplicate => Err(AppError::internal(
@@ -685,7 +698,7 @@ impl<P: Ports> App<P> {
         id: ThreadId,
         description: &str,
     ) -> Result<ThreadRecord, AppError> {
-        let record = self.writable_thread(&self.access(who), id).await?;
+        let (record, seat) = self.writable(&self.access(who), id).await?;
         let description =
             check_description(description).map_err(|e| AppError::Invalid(e.to_string()))?;
         if record.description.as_deref().unwrap_or_default() == description
@@ -693,10 +706,13 @@ impl<P: Ports> App<P> {
         {
             return Ok(record);
         }
-        let input = Input::SetDescription {
-            user: who.user().clone(),
-            description,
-        };
+        let input = self.sent_by(
+            seat.as_ref(),
+            Input::SetDescription {
+                user: who.user().clone(),
+                description,
+            },
+        );
         match self.apply(id, input, None, None, None).await? {
             ApplyOutcome::Applied { thread, .. } => Ok(thread),
             ApplyOutcome::Duplicate => Err(AppError::internal(
@@ -760,17 +776,12 @@ impl<P: Ports> App<P> {
 
     /// Requests cancellation of the thread's running work. A finished thread is a no-op.
     pub async fn cancel(&self, who: &impl Requester, id: ThreadId) -> Result<(), AppError> {
-        self.writable_thread(&self.access(who), id).await?;
-        self.apply(
-            id,
-            Input::Cancel {
-                user: who.user().clone(),
-            },
-            None,
-            None,
-            None,
-        )
-        .await?;
+        let (_, seat) = self.writable(&self.access(who), id).await?;
+        let cancel = Input::Cancel {
+            user: who.user().clone(),
+        };
+        self.apply(id, self.sent_by(seat.as_ref(), cancel), None, None, None)
+            .await?;
         Ok(())
     }
 }

@@ -29,8 +29,9 @@ pub const MAX_PROJECT_LABEL_CHARS: usize = 80;
 /// What the others read in place of the name of a person whose account was erased.
 pub const FORMER_MEMBER: &str = "former member";
 
-/// How far ahead of the time in seconds a pledge's revision may be.
-const REVISION_AHEAD_SECONDS: i64 = 24 * 60 * 60;
+/// How far ahead of the statement's own time in seconds a pledge's revision may be. The gateway holds the same bound:
+/// a wider one would let an owner keep the next owner from signing.
+const REVISION_AHEAD_SECONDS: i64 = 60;
 
 macro_rules! project_id {
     ($(#[$doc:meta])* $name:ident) => {
@@ -156,6 +157,12 @@ pub enum ProjectRefusal {
     /// The project has as many people and open invitations as it may.
     #[error("the project has as many people and open invitations as it may have")]
     PeopleLimit,
+    /// A chat of the project works.
+    #[error("a chat of this project is working; stop it, wait for it to end and ask again")]
+    Busy,
+    /// The project has no such agent or team.
+    #[error("no such agent or team in this project")]
+    AgentNotFound,
     /// The pledge's revision is not higher than the one kept.
     #[error("the pledge is older than the one that is kept")]
     StaleRevision,
@@ -183,6 +190,8 @@ impl ProjectRefusal {
             ProjectRefusal::OfferNotFound => "project_offer_not_found",
             ProjectRefusal::Limit => "project_limit",
             ProjectRefusal::PeopleLimit => "project_people_limit",
+            ProjectRefusal::Busy => "project_busy",
+            ProjectRefusal::AgentNotFound => "project_agent_not_found",
             ProjectRefusal::StaleRevision => "stale_revision",
             ProjectRefusal::Invalid(_) => "project_invalid",
             ProjectRefusal::BadStatement => "bad_statement",
@@ -198,12 +207,14 @@ impl Classify for ProjectRefusal {
             | ProjectRefusal::NotFound
             | ProjectRefusal::PersonNotFound
             | ProjectRefusal::InvitationNotFound
+            | ProjectRefusal::AgentNotFound
             | ProjectRefusal::NoPledge
             | ProjectRefusal::OfferNotFound => ErrorClass::NotFound,
             ProjectRefusal::Forbidden => ErrorClass::Forbidden,
             ProjectRefusal::PledgeNeeded
             | ProjectRefusal::Limit
             | ProjectRefusal::PeopleLimit
+            | ProjectRefusal::Busy
             | ProjectRefusal::StaleRevision => ErrorClass::Rejected,
             ProjectRefusal::Invalid(_) | ProjectRefusal::BadStatement => ErrorClass::Invalid,
             ProjectRefusal::PayerUnavailable => ErrorClass::Transient,
@@ -328,6 +339,8 @@ pub struct Project {
     pub chat_memory: bool,
     /// Whom the owner offered it to.
     pub offered_to: Option<ProjectPersonId>,
+    /// It is being deleted: nobody is let into its chats, and only the delete goes on.
+    pub closing: bool,
     /// When it was made.
     pub created_at: Timestamp,
     /// When its name, its settings or its owner changed last.
@@ -394,6 +407,7 @@ impl Project {
             about: text("about", new.about, MAX_PROJECT_ABOUT_CHARS, true)?,
             chat_memory: false,
             offered_to: None,
+            closing: false,
             created_at: now,
             updated_at: now,
             people: vec![ProjectPerson {
@@ -678,7 +692,7 @@ impl Project {
     ///
     /// # Errors
     /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`], [`ProjectRefusal::StaleRevision`], and
-    /// [`ProjectRefusal::BadStatement`] for a revision more than a day ahead of the time in seconds.
+    /// [`ProjectRefusal::BadStatement`] for a revision more than a minute ahead of the statement's own time in seconds.
     pub fn put_pledge(&mut self, by: &UserId, pledge: KeptPledge) -> Result<()> {
         let owner = self.owned_by(by)?;
         self.keep_pledge(owner, pledge)

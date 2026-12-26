@@ -11,6 +11,7 @@ use orch_ports::{
 };
 
 use super::limits::StartedTerms;
+use super::project_chats::may_submit;
 use super::{
     App, ApplyOutcome, MAX_INBOX_KEY_CHARS, MAX_REPORT_BYTES, MAX_SOURCE_CHARS, Received,
     check_catalog, describe_watch_key, validate_text,
@@ -203,7 +204,14 @@ impl<P: Ports> App<P> {
         from_github: bool,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
-        let thread = self.writable_thread(&access, id).await?;
+        let (thread, seat) = self.writable(&access, id).await?;
+        // A person puts words and answers into a chat of a project and nothing else, never those of a delivery or a schedule.
+        if seat.is_some() && (from_github || !may_submit(&input)) {
+            return Err(AppError::NotFound);
+        }
+        // Whose limits, models and files the thread goes by: the person's in their own, the project's in a chat of it, where a
+        // run reaches nothing of the person who asked.
+        let account = thread.owner.clone();
         // The client of a message is the requester's, as the edge stamped it, whatever a surface
         // put there: only the edge authenticator can name one.
         if let Input::UserMessage { edge, .. } | Input::StopAndSend { edge, .. } = &mut input {
@@ -212,7 +220,9 @@ impl<P: Ports> App<P> {
         // A person over a `pause` rule is not refused when their message starts a run that can wait: the run
         // starts when the window turns (`docs/api/limits.md`). A message to a run in flight, a Stop & send and
         // a click on a card cannot wait, and are refused as before.
-        let can_defer = matches!(input, Input::UserMessage { .. })
+        // Nor does one to a chat of a project, which has a queue of its own.
+        let can_defer = seat.is_none()
+            && matches!(input, Input::UserMessage { .. })
             && !matches!(
                 thread.state,
                 ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
@@ -230,7 +240,7 @@ impl<P: Ports> App<P> {
             // the sign-up gate (issue #295): nothing when the deployment has none
             self.check_block(&access, who).await?;
             self.check_signup(&access, who).await?;
-            deferral = self.check_allowance(&access, who.user(), can_defer).await?;
+            deferral = self.check_allowance(&access, &account, can_defer).await?;
         }
         // A message to a helper session's thread (ADR 0072, S3) is refused by the core before
         // anything is written when the session cannot take it: closed, a mention, or a Stop & send
@@ -274,6 +284,10 @@ impl<P: Ports> App<P> {
             // run that crossed a limit is the dispatcher's
             | Input::WithTerms { .. }
             | Input::Unattended { .. }
+            // who speaks in a chat of a project, and whose turn it is, is the application's to say
+            | Input::FromPerson { .. }
+            | Input::NextWaiting { .. }
+            | Input::WordsErased { .. }
             | Input::LimitStopped(_)
             | Input::Answer { .. }
             // An ask is the thread-tools endpoint's, under the token of the agent that asks, and
@@ -326,6 +340,9 @@ impl<P: Ports> App<P> {
             | Input::RoundSent { .. }
             // a comment is the comment procedures', which write the rows first
             | Input::CommentChanged { .. }
+            // the memory switch is checked by `set_thread_memory`, and a note is an agent's tool call
+            | Input::SetMemory { .. }
+            | Input::MemoryNoted { .. }
             // an agent's firing is told by the schedule worker, from the agent's own task
             | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {
@@ -359,7 +376,7 @@ impl<P: Ports> App<P> {
         if let Input::UserMessage { parts, .. } = &input
             && !parts.is_empty()
         {
-            Box::pin(self.check_message_parts(who.user(), id, parts)).await?;
+            Box::pin(self.check_message_parts(&account, id, parts)).await?;
             // While a job runs the message is steered into its task, or held until the turn ends.
             // An agent that cannot take the parts would refuse it only then, minutes later: it is
             // refused now, before anything is written, so the person keeps their files and their
@@ -396,7 +413,7 @@ impl<P: Ports> App<P> {
             // A thread on an agent that runs on an own model key: a message of anyone but the key's owner, or after the key
             // is gone, is refused. The thread may be routed or not, and a message into a running job steers it without
             // waking anything, so this is checked here and not only where an agent is made ready.
-            self.check_own_model_run(who.user(), &thread.target.agent_id)
+            self.check_own_model_run(&account, &thread.target.agent_id)
                 .await?;
             *mentions = self.canonical_mentions(std::mem::take(mentions));
             self.check_mentions(&access, &thread.target.agent_id, text, mentions)
@@ -406,7 +423,13 @@ impl<P: Ports> App<P> {
             // cannot name one (MCP), while the job is unfinished, is sent under the job's tier,
             // lowered to the person's cap and the agent's card. The message of a new job is not a
             // continuation: it is resolved like a first one.
-            let continues = !thread.state.is_terminal()
+            // In a chat of a project the job is its asker's: nobody else goes on with their choice.
+            let theirs = match (&seat, &thread.job.project) {
+                (Some(seat), Some(chat)) => chat.asker == seat.me.id,
+                _ => true,
+            };
+            let continues = theirs
+                && !thread.state.is_terminal()
                 && (*origin == Origin::Mcp || thread.state == ThreadState::Blocked);
             let inherited = (tier.is_none() && continues)
                 .then_some(thread.job.tier)
@@ -429,13 +452,7 @@ impl<P: Ports> App<P> {
             let unnamed = named.is_none();
             let by_nobody = from_github || *origin == Origin::Schedule;
             *pick = match self
-                .resolve_pick(
-                    &access,
-                    who.user(),
-                    &thread.target.agent_id,
-                    named,
-                    &default,
-                )
+                .resolve_pick(&access, &account, &thread.target.agent_id, named, &default)
                 .await
             {
                 // Nothing signs it either way: the message is written with the thread's default, and the thread
@@ -492,7 +509,7 @@ impl<P: Ports> App<P> {
         // anything is written (ADR 0081, decision 4); a card action is not a message.
         if matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. }) {
             let later = self
-                .check_message_limit(&access, who.user(), can_defer)
+                .check_message_limit(&access, &account, can_defer)
                 .await?;
             // both rules wait: the run starts when the later of them turns
             deferral = match (deferral, later) {
@@ -514,7 +531,7 @@ impl<P: Ports> App<P> {
         {
             self.check_own_agent_proof(&access, who, &thread.target.agent_id)
                 .await?;
-            self.ensure_route(who.user(), &thread).await?;
+            self.ensure_route(&account, &thread).await?;
             // the agent's sandbox against the person's caps (sys#1077), and the proof before a first run (issue
             // #295), before anything is written
             started = self
@@ -540,7 +557,7 @@ impl<P: Ports> App<P> {
             let message = matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. });
             let terms = if message {
                 let had = StartedTerms::of(&thread.job) != StartedTerms::default();
-                self.run_terms(&access, who.user(), deferral, started, had)
+                self.run_terms(&access, &account, deferral, started, had)
                     .await?
             } else {
                 // a click or an approval keeps the job's terms, and takes what holds the agents it starts now
@@ -563,7 +580,10 @@ impl<P: Ports> App<P> {
                     input: Box::new(input),
                 };
             }
-            let outcome = self.apply_for_owner(who, id, input, key, hook).await?;
+            let input = self.sent_by(seat.as_ref(), input);
+            let outcome = self
+                .apply_for_owner(who, &account, id, input, key, hook)
+                .await?;
             // A schedule is told, so that it records the refusal; a delivery has nobody to tell.
             let stopped = matches!(&outcome, ApplyOutcome::Applied { events, .. } if events.iter().any(|e| {
                 matches!(&e.body, orch_core::EventBody::Error(error) if error.message == orch_core::OWN_MODEL_UNATTENDED)
@@ -575,6 +595,7 @@ impl<P: Ports> App<P> {
             }
             return Ok(outcome);
         }
+        let input = self.sent_by(seat.as_ref(), input);
         self.apply(id, input, key, None, None).await
     }
 

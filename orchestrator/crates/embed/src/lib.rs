@@ -900,5 +900,6 @@ fn meta_of(thread: &ThreadRecord) -> ThreadMeta {
             keep_open: child.keep_open,
         }),
         hook: thread.hook.clone(),
+        project: thread.job.project.is_some(),
     }
 }

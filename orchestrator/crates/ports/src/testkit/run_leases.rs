@@ -238,6 +238,7 @@ pub async fn answers_the_account_to_the_meter_alone(broker: &impl RunLeases) {
         (RunCaller::Eraser, "the eraser"),
         (RunCaller::Blocker, "the blocker"),
         (RunCaller::ReportReader, "the report reader"),
+        (RunCaller::ProjectReader, "the project reader"),
         (RunCaller::Agent(coder()), "the bound agent"),
         (RunCaller::Agent(chat()), "another agent"),
     ] {

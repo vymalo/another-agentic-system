@@ -37,7 +37,7 @@ It is the envelope of a [signed prompt](../agui/props/signature.md) with another
 | 7 | the currency, three capital letters |
 
 - It is accepted for 300 seconds after its `iat`, and at most 60 seconds ahead of it.
-- The revision is at least 1, and higher than every one signed for the project, by its former owners too. Use the time in seconds. A revision more than a day ahead of it is refused with 422 `bad_statement`, because no later pledge could go above it.
+- The revision is at least 1, and higher than every one signed for the project, by its former owners too. Use the time in seconds, or the last revision plus one when that is higher. A revision more than 60 seconds ahead of the statement's own time is a 422 `bad_statement`. The next owner could not go above it.
 - The orchestrator checks no signature. The model gateway does, before it counts anything for the owner.
 - With [`projects.gateway`](../config/people/projects.md) the orchestrator shows the gateway a statement before it keeps it. One that the gateway refuses is 422 `bad_statement` and is not kept. While the gateway cannot be reached the statement is kept: it goes with every call, and the gateway checks it there. A limit of zero is kept whatever the gateway says, so an owner can always stop paying.
 

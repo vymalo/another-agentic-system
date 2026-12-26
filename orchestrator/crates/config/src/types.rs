@@ -1046,6 +1046,12 @@ pub struct ServerInternal {
     /// route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_reader: Option<SecretRef>,
+    /// The token of the service that counts what a shared project uses: the one caller of
+    /// `POST /internal/projects/access`, and it may do nothing else. It names a person by the identity provider's
+    /// `sub`. **Refused without `projects`, and unless people are known by their `sub`** (exit 78 naming this key).
+    /// At least 32 bytes, and not the token of another caller. Absent: there is no such route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_reader: Option<SecretRef>,
     /// The token of the model-credential injector (ADR 0084 decision 2, ADR 0101 amended
     /// 2026-11-30): the one caller besides the orchestrator and the run's own agent that may read
     /// `GET /internal/runs/{run}/lease`, and it may do nothing else. At least 32 bytes, and not the

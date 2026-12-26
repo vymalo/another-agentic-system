@@ -142,12 +142,10 @@ describe("memory-v1 vectors", () => {
     expect(cases.length).toBeGreaterThanOrEqual(6);
     for (const c of cases) {
       const s = new MemorySettings();
-      const events: string[] = [];
       let status = 200;
       if (c.call.method === "PUT") {
         try {
           s.apply(c.call.body);
-          events.push("memory_switched");
         } catch (e) {
           if (!(e instanceof MemoryRefused)) throw e;
           status = 400;
@@ -155,7 +153,6 @@ describe("memory-v1 vectors", () => {
       }
       const e = c.expect as Json;
       expect(status, c.name).toBe(e.status);
-      if (e.events) expect(events, c.name).toEqual(e.events);
       const body = JSON.parse(JSON.stringify(s));
       if (e.body) expect(body, c.name).toEqual(e.body);
       for (const [k, v] of Object.entries((e.agents ?? {}) as Json))

@@ -1093,11 +1093,15 @@ fn insert_thread_in(
     let has_outbox = !first.outbox.is_empty();
     if let Some(origin) = fork {
         // The parent's events as they are: the same seq, time, actor and data. Events up to the
-        // cut never change.
+        // cut never change. The words of a person's notes, which a step that called a memory tool holds,
+        // are left out: they never travel with a thread (ADR 0091, `AgentStepData::without_note_words`).
         let copied = exec(
             tx,
             "INSERT INTO events (thread_id, seq, at, kind, actor, data) \
-                 SELECT ?1, seq, at, kind, actor, data FROM events \
+                 SELECT ?1, seq, at, kind, actor, \
+                        CASE WHEN kind = 'agent_step' AND json_extract(data, '$.icon') = 'memory' \
+                             THEN json_remove(data, '$.input', '$.output', '$.detail') ELSE data END \
+                 FROM events \
                  WHERE thread_id = ?2 AND seq <= ?3",
             &[&thread, &origin.parent.0.to_string(), &origin.cut],
         )?;
@@ -2277,6 +2281,69 @@ impl ThreadStore for SqliteStore {
                 &[&owner],
             )
             .map(|_| ())
+        })
+        .await
+    }
+
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        let id = thread.0.to_string();
+        let mut rows = Vec::with_capacity(events.len());
+        for (seq, body) in events {
+            let data = serde_json::to_string(&body.data_value())
+                .map_err(|e| StoreError::corrupt_with("cannot serialise", e))?;
+            rows.push((*seq, body.kind().as_str(), data));
+        }
+        self.call(move |conn| {
+            write(conn, |tx| {
+                for (seq, kind, data) in &rows {
+                    let changed = exec(
+                        tx,
+                        "UPDATE events SET data = ?4 WHERE thread_id = ?1 AND seq = ?2 AND kind = ?3",
+                        &[&id, seq, kind, data],
+                    )?;
+                    if changed > 0 {
+                        exec(
+                            tx,
+                            "DELETE FROM message_terms WHERE thread_id = ?1 AND seq = ?2",
+                            &[&id, seq],
+                        )?;
+                    }
+                }
+                exec(
+                    tx,
+                    "DELETE FROM outbox WHERE thread_id = ?1 AND status NOT IN ('pending', 'inflight')",
+                    &[&id],
+                )
+                .map(|_| ())
+            })
+        })
+        .await
+    }
+
+    async fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        let after = after.map_or_else(String::new, |id| id.0.to_string());
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id FROM threads WHERE owner LIKE 'project:%' AND id > ?1 \
+                   AND (state IN ('queued', 'working', 'blocked', 'verifying') \
+                        OR coalesce(json_array_length(job, '$.project.waiting'), 0) > 0) \
+                 ORDER BY id LIMIT ?2",
+                &[&after, &i64::from(limit)],
+                |row| {
+                    Ok(ThreadId(parse_id(
+                        &row.get::<_, String>(0).map_err(store_err)?,
+                    )?))
+                },
+            )
         })
         .await
     }

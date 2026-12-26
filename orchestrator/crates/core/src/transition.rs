@@ -16,6 +16,8 @@
 
 use jiff::SignedDuration;
 
+mod project_turns;
+
 use crate::access_tier::AccessTier;
 use crate::agent::{AgentTaskState, AgentUpdate, FileRefusal};
 use crate::answer::announce;
@@ -404,6 +406,24 @@ pub enum Input {
         actor: Actor,
         /// What changed.
         data: crate::comment::CommentChangedData,
+    },
+    /// The thread's memory switch is set (ADR 0091): by the person, or by the orchestrator as a thread starts with an
+    /// agent the person allowed. Valid in every state, finished or not: the switch belongs to the conversation. A
+    /// change is logged as `memory_switched`; the same value changes nothing and logs nothing.
+    SetMemory {
+        /// Who set it.
+        actor: Actor,
+        /// Whether the switch is on.
+        on: bool,
+    },
+    /// The thread's agent saved or forgot one of the person's notes (ADR 0091). Valid in every state, and moves
+    /// nothing: the note is a row of the person's, and the log gets its id and never its words, so that a note a
+    /// person deletes is gone.
+    MemoryNoted {
+        /// The agent.
+        actor: Actor,
+        /// Which note, and what happened to it.
+        data: crate::memory::MemoryNotedData,
     },
     /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
     /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
@@ -836,6 +856,37 @@ pub enum Input {
         /// The message.
         input: Box<Input>,
     },
+    /// `input`, what a person of a shared project does in one of its chats (ADR 0139). The agent answers one person's
+    /// question at a time: a message of somebody else waits ([`Delivery::Wait`]), and only the person who asked
+    /// answers what the agent asks. Decided as `input` is in a thread that is no project's.
+    FromPerson {
+        /// Who, in the project.
+        person: crate::ProjectPersonId,
+        /// Now, from the caller's clock: a message that waits says how long.
+        at: jiff::Timestamp,
+        /// The project is paused: a message waits, whoever sent it.
+        held: bool,
+        /// They own or manage the project: they may stop anybody's run.
+        manages: bool,
+        /// What they do.
+        input: Box<Input>,
+    },
+    /// It may be the turn of a message that waits in a project's chat: what waited too long and what people sent who are
+    /// gone is dropped, and the first that is left starts, when the agent is free. Nothing when none waits.
+    NextWaiting {
+        /// The people who are not in the project any more.
+        gone: Vec<crate::ProjectPersonId>,
+        /// Now, from the caller's clock.
+        now: jiff::Timestamp,
+        /// The project is paused, or words of the last asker are still on their way: nothing starts.
+        held: bool,
+    },
+    /// The words of `person` were taken out of the log of a project's chat, because their account is erased. The caller has
+    /// seen that nothing of theirs runs.
+    WordsErased {
+        /// Who, in the project.
+        person: crate::ProjectPersonId,
+    },
     /// A running job reached the person's token allowance, read at a safe point (between two model calls)
     /// by the dispatcher. The job is stopped as the person's Stop stops it: the reason is logged, and the
     /// task is asked to cancel. One for a job that is not running, or stopped already, changes nothing.
@@ -865,8 +916,13 @@ impl Input {
             Input::WithTerms { .. } => "message with limit terms",
             Input::Unattended { .. } => "unattended message",
             Input::LimitStopped(_) => "limit stop",
+            Input::FromPerson { .. } => "input of a project's person",
+            Input::NextWaiting { .. } => "next waiting message",
+            Input::WordsErased { .. } => "erased words",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
+            Input::SetMemory { .. } => "memory switch",
+            Input::MemoryNoted { .. } => "memory note",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
@@ -1309,6 +1365,18 @@ pub enum TransitionError {
         /// Who answered this call, when the job's ledger knows.
         answered_by: Option<ToolApprovalBy>,
     },
+    /// Only the person who asked answers what the agent asks, and only they or a manager stop the run, in a chat of a
+    /// shared project (ADR 0139). Nothing was written.
+    #[error("the agent is working on another person's question")]
+    NotTheAsker,
+    /// As many messages wait in the chat as may ([`crate::MAX_WAITING_MESSAGES`], [`crate::MAX_WAITING_BYTES`]).
+    /// Nothing was written; the person sends it again once one has had its turn.
+    #[error("too many messages are waiting in this chat; send this one again later")]
+    TooManyWaiting,
+    /// The project is paused, so the agent does not go on with what it asked: an approval and a card are answered once the
+    /// owner's pledge counts again. Nothing was written.
+    #[error("this project is paused; answer again once its owner has signed a pledge")]
+    ProjectPaused,
     /// A message, a steer or a Stop & send while the agent holds a tool call for the person's
     /// yes (`approvals/v1`, ADR 0135): the client showed the ask as buttons, so words are never
     /// read as the answer. Nothing was written; the person answers the call (or stops the job).
@@ -1351,6 +1419,9 @@ impl Classify for TransitionError {
             | TransitionError::StopPending
             | TransitionError::PartsWhileStopping
             | TransitionError::ApprovalNotOpen { .. }
+            | TransitionError::NotTheAsker
+            | TransitionError::TooManyWaiting
+            | TransitionError::ProjectPaused
             | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
             TransitionError::TextTooLong { .. }
             | TransitionError::SessionClosesOnStop
@@ -2164,6 +2235,11 @@ pub(crate) fn note_summary(job: &mut Job, text: &str) {
     }
 }
 
+/// Whether an [`Input::NextWaiting`] could start a message of a project's chat that is in `snapshot`.
+pub fn may_start_waiting(snapshot: &Snapshot) -> bool {
+    project_turns::may_start(snapshot.state, &snapshot.job)
+}
+
 /// The transition of a thread's **first** message, under `gate` (the thread does not exist yet):
 /// the thread is `queued` with the first job, and the message is delegated. Nothing is running
 /// that it could steer or stop, so it carries no `delivery` (ADR 0036): [`transition`] from a
@@ -2414,6 +2490,16 @@ fn decide(
     } = input
     {
         return unattended(state, job, reason, inner);
+    }
+    if let Input::FromPerson {
+        person,
+        at,
+        held,
+        manages,
+        input: inner,
+    } = input
+    {
+        return project_turns::from_person(state, job, *person, *at, *held, *manages, inner);
     }
     // what a helper session allows its person (ADR 0072, S3)
     if matches!(
@@ -2686,7 +2772,16 @@ fn decide(
         ),
         // Never reached: handled before the match.
         // taken apart before the match
-        Input::WithTerms { .. } | Input::Unattended { .. } => Ok((state, vec![])),
+        Input::WithTerms { .. } | Input::Unattended { .. } | Input::FromPerson { .. } => {
+            Ok((state, vec![]))
+        }
+        Input::NextWaiting { gone, now, held } => {
+            Ok(project_turns::next_waiting(state, job, gone, *now, *held))
+        }
+        Input::WordsErased { person } => {
+            project_turns::words_erased(state, job, *person);
+            Ok((state, vec![]))
+        }
         Input::LimitStopped(facts) => match state {
             // Stopped as the person's Stop stops it: the task is asked to cancel, and the thread ends
             // `cancelled`, which the next message resumes as any stopped thread. The reason is logged first.
@@ -3247,6 +3342,23 @@ fn decide(
                 actor.clone(),
                 EventBody::CommentChanged(data.clone()),
             )],
+        )),
+        Input::SetMemory { actor, on } => {
+            if job.memory == *on {
+                return Ok((state, vec![]));
+            }
+            job.memory = *on;
+            Ok((
+                state,
+                vec![append(
+                    actor.clone(),
+                    EventBody::MemorySwitched(crate::memory::MemorySwitchedData { on: *on }),
+                )],
+            ))
+        }
+        Input::MemoryNoted { actor, data } => Ok((
+            state,
+            vec![append(actor.clone(), EventBody::MemoryNoted(data.clone()))],
         )),
         Input::TeamDecided { user, events } => {
             let mut cmds: Vec<Command> = Vec::new();
@@ -4499,6 +4611,9 @@ mod tests {
                 | TransitionError::StopPending
                 | TransitionError::PartsWhileStopping
                 | TransitionError::ApprovalNotOpen { .. }
+                | TransitionError::NotTheAsker
+                | TransitionError::TooManyWaiting
+                | TransitionError::ProjectPaused
                 | TransitionError::ApprovalPending { .. } => ErrorClass::Rejected,
                 TransitionError::TextTooLong { .. }
                 | TransitionError::SessionClosesOnStop

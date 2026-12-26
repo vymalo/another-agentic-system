@@ -520,9 +520,14 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::TimerFired(_)
         | Input::WithTerms { .. }
         | Input::Unattended { .. }
+        | Input::FromPerson { .. }
+        | Input::NextWaiting { .. }
+        | Input::WordsErased { .. }
         | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::CommentChanged { .. }
+        | Input::SetMemory { .. }
+        | Input::MemoryNoted { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
         | Input::Titled { .. }
@@ -629,9 +634,14 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::TimerFired(_)
         | Input::WithTerms { .. }
         | Input::Unattended { .. }
+        | Input::FromPerson { .. }
+        | Input::NextWaiting { .. }
+        | Input::WordsErased { .. }
         | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::CommentChanged { .. }
+        | Input::SetMemory { .. }
+        | Input::MemoryNoted { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
         | Input::Titled { .. }

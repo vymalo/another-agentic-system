@@ -2,19 +2,20 @@ part of "../identity.cstack"
 
 // GENERATED from chat/memory.cstack. Do not edit it here.
 
-// A person's memory (ADR 0091, `docs/api/memory-v1.md`, slice M1): short notes the person writes, and which agents may
-// read and write them. Served as procedures, not as REST (ADR 0133). OFF unless the deployment writes the `memory` section:
+// A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes about the person, which agents may read and write
+// them, and the switch of each thread. Served as procedures, not as REST (ADR 0133). OFF unless the deployment writes the `memory` section:
 // without it each procedure answers 404 `memory_disabled`. Every one is the caller's own data (no permission, ADR 0039), and
 // another person's note is never found: an edit answers 404 and a delete answers success, as for an id that never existed.
 // A note is words somebody else may have written: a client shows them as text, never as markup or an instruction.
 
 /// One note. `writtenBy` is the agent id that saved it, or `person` for a note the person wrote or edited. `savedAt` is RFC 3339
-/// text.
+/// text. `conversationId` is the thread an agent saved the note in: absent for a note the person wrote, and the thread may be gone since.
 type Memory {
   id String
   text String
   savedAt String
   writtenBy String
+  conversationId String?
 }
 
 /// The caller's notes, newest first. `total` is how many the person holds; `nextOffset` is absent on the last page.
@@ -49,6 +50,12 @@ type MemoryGrantRequest {
   write Boolean
 }
 
+/// The switch of one thread. An agent uses the person's notes in a thread only while its switch is on and the person's grant
+/// allows it. `Thread.memory` says it too, and is absent when it is off.
+type ThreadMemory {
+  on Boolean
+}
+
 // GET /api/me/memories. `limit` is 1 to 100 (default 50), `offset` from 0. 404 `memory_disabled`; 503 `memory_unavailable`.
 procedure listMyMemories(limit: Int?, offset: Int?): MemoryList
   @allow(auth() != null)
@@ -74,4 +81,11 @@ procedure getMyMemorySettings(): MemorySettings
 // PUT /api/me/memory-settings: sets one agent's grant and answers the settings. 400 for an agent id that is not 1 to 128 bytes with
 // no control character; 409 `too_many_agents` (grants for 100 agents are held).
 mutation procedure putMyMemorySettings(body: MemoryGrantRequest): MemorySettings
+  @allow(auth() != null)
+
+// PUT /api/threads/{threadId}/memory: turns the memory switch of one of the caller's own threads on or off, in any state of the
+// thread. The agent's next call reads it. A new thread starts with it on when the person let its agent read or write their notes.
+// 404 `memory_disabled`, and 404 for a thread that is not the caller's; 403 without `thread.write`; 422 for turning it on in a
+// temporary thread, a helper's or one that an event of a repository started.
+mutation procedure putThreadMemory(threadId: String, body: ThreadMemory): ThreadMemory
   @allow(auth() != null)

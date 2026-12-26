@@ -162,6 +162,13 @@ pub enum EventKind {
     /// A comment on a message was written, resolved, reopened or deleted (`comments`): ids and counts, never
     /// the text.
     CommentChanged,
+    /// The thread's memory switch changed (ADR 0091): whether its agent may use the person's notes.
+    MemorySwitched,
+    /// An agent saved or forgot one of the person's notes in this thread (ADR 0091): the note's id,
+    /// never its words.
+    MemoryNoted,
+    /// What became of a message that waited in a chat of a shared project (ADR 0139).
+    MessageWaited,
 }
 
 impl EventKind {
@@ -221,6 +228,9 @@ impl EventKind {
             EventKind::TeamSummary => "team_summary",
             EventKind::RunLimited => "run_limited",
             EventKind::CommentChanged => "comment_changed",
+            EventKind::MemorySwitched => "memory_switched",
+            EventKind::MemoryNoted => "memory_noted",
+            EventKind::MessageWaited => "message_waited",
         }
     }
 }
@@ -363,6 +373,9 @@ pub enum Delivery {
     /// Sent with "Stop & send", or while a stop was on its way (ADR 0036): the running task is
     /// cancelled and the next job starts with the text.
     Interrupt,
+    /// Sent in a chat of a shared project while the agent answers somebody else, or while the project is paused
+    /// (ADR 0139): the message waits for its turn, and a `message_waited` says what became of it.
+    Wait,
 }
 
 impl Delivery {
@@ -371,6 +384,7 @@ impl Delivery {
         match self {
             Delivery::Steer => "steer",
             Delivery::Interrupt => "interrupt",
+            Delivery::Wait => "wait",
         }
     }
 }
@@ -894,6 +908,12 @@ pub enum EventBody {
     RunLimited(crate::run_limit::RunLimitedData),
     /// See [`CommentChangedData`](crate::CommentChangedData).
     CommentChanged(crate::comment::CommentChangedData),
+    /// See [`MemorySwitchedData`](crate::MemorySwitchedData).
+    MemorySwitched(crate::memory::MemorySwitchedData),
+    /// See [`MemoryNotedData`](crate::MemoryNotedData).
+    MemoryNoted(crate::memory::MemoryNotedData),
+    /// See [`MessageWaitedData`](crate::MessageWaitedData).
+    MessageWaited(crate::project_chat::MessageWaitedData),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
     /// See [`TeamSummaryData`].
@@ -901,6 +921,47 @@ pub enum EventBody {
 }
 
 impl EventBody {
+    /// This body without what a person said in it, for one whose account is erased while other people keep the
+    /// conversation (ADR 0139): the event stays, so the log has no gap. `None` when it holds no words of theirs.
+    pub fn without_words(&self) -> Option<EventBody> {
+        match self {
+            EventBody::UserMessage(said) => Some(EventBody::UserMessage(UserMessageData {
+                text: String::new(),
+                mentions: Vec::new(),
+                parts: Vec::new(),
+                ..said.clone()
+            })),
+            EventBody::UiAction(action) => Some(EventBody::UiAction(UiActionData {
+                context: serde_json::Map::new(),
+                ..action.clone()
+            })),
+            EventBody::QuestionsAnswered(answered) => {
+                Some(EventBody::QuestionsAnswered(crate::QuestionsAnsweredData {
+                    answers: adam_questions::Answers {
+                        ask_id: answered.ask_id.clone(),
+                        ..adam_questions::Answers::default()
+                    },
+                    ..answered.clone()
+                }))
+            }
+            // the reason of a refusal is typed by the person
+            EventBody::ToolApprovalAnswered(answered)
+                if matches!(
+                    answered.decision,
+                    crate::ToolApprovalDecision::Refuse { reason: Some(_) }
+                ) =>
+            {
+                Some(EventBody::ToolApprovalAnswered(
+                    crate::ToolApprovalAnswered {
+                        decision: crate::ToolApprovalDecision::Refuse { reason: None },
+                        ..answered.clone()
+                    },
+                ))
+            }
+            _ => None,
+        }
+    }
+
     /// The kind tag of this body.
     pub fn kind(&self) -> EventKind {
         match self {
@@ -957,6 +1018,9 @@ impl EventBody {
             EventBody::TeamSummary(_) => EventKind::TeamSummary,
             EventBody::RunLimited(_) => EventKind::RunLimited,
             EventBody::CommentChanged(_) => EventKind::CommentChanged,
+            EventBody::MemorySwitched(_) => EventKind::MemorySwitched,
+            EventBody::MemoryNoted(_) => EventKind::MemoryNoted,
+            EventBody::MessageWaited(_) => EventKind::MessageWaited,
         }
     }
 
@@ -1016,6 +1080,9 @@ impl EventBody {
             EventBody::TeamSummary(d) => serde_json::to_value(d),
             EventBody::RunLimited(d) => serde_json::to_value(d),
             EventBody::CommentChanged(d) => serde_json::to_value(d),
+            EventBody::MemorySwitched(d) => serde_json::to_value(d),
+            EventBody::MemoryNoted(d) => serde_json::to_value(d),
+            EventBody::MessageWaited(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -1099,6 +1166,9 @@ impl EventBody {
             EventKind::TeamSummary => EventBody::TeamSummary(serde_json::from_value(data)?),
             EventKind::RunLimited => EventBody::RunLimited(serde_json::from_value(data)?),
             EventKind::CommentChanged => EventBody::CommentChanged(serde_json::from_value(data)?),
+            EventKind::MemorySwitched => EventBody::MemorySwitched(serde_json::from_value(data)?),
+            EventKind::MemoryNoted => EventBody::MemoryNoted(serde_json::from_value(data)?),
+            EventKind::MessageWaited => EventBody::MessageWaited(serde_json::from_value(data)?),
         })
     }
 }
