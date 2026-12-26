@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.58.1](https://github.com/vymalo/another-agentic-system/compare/v0.58.0...v0.58.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **store:** count the 96th migration, so the server image is published ([#1354](https://github.com/vymalo/another-agentic-system/issues/1354)) ([376e6e7](https://github.com/vymalo/another-agentic-system/commit/376e6e766499f20e9074a71ebf0da9f546f7a78d))
+
+## [0.58.0](https://github.com/vymalo/another-agentic-system/compare/v0.57.0...v0.58.0) (2026-12-26)
+
+
+### Features
+
+* **agui:** say a drawn answer while the agent still writes it ([#1345](https://github.com/vymalo/another-agentic-system/issues/1345)) ([e771320](https://github.com/vymalo/another-agentic-system/commit/e7713201b97bc34cbca44e760f657d24dac9dbad))
+* **mcp:** let a person's API key read their memory over MCP ([#1347](https://github.com/vymalo/another-agentic-system/issues/1347)) ([2a1987d](https://github.com/vymalo/another-agentic-system/commit/2a1987d3b27b891aa33f912bf4e38ab0712536f6))
+* **models:** give an agent a model address for each chat ([#1344](https://github.com/vymalo/another-agentic-system/issues/1344)) ([1ec1ce9](https://github.com/vymalo/another-agentic-system/commit/1ec1ce962badd5577600d071cd5341ab4eb1b63d))
+* **projects:** people, invitations and the owner's pledge ([#1350](https://github.com/vymalo/another-agentic-system/issues/1350)) ([b9fb271](https://github.com/vymalo/another-agentic-system/commit/b9fb271d15f37ef0ffbab436ce4311a4a15461b8))
+* **projects:** the contract of shared projects, not built ([#1346](https://github.com/vymalo/another-agentic-system/issues/1346)) ([a05aa08](https://github.com/vymalo/another-agentic-system/commit/a05aa087a6da6514cae35f7a69542385f43afa2b))
+
+
+### Bug Fixes
+
+* **api:** always send a cloud agent's empty maps ([#1353](https://github.com/vymalo/another-agentic-system/issues/1353)) ([05d01b6](https://github.com/vymalo/another-agentic-system/commit/05d01b6f64585c583204e2818eb1c4f8bfabdc9e))
+* **orchestrator:** keep the words of a stopped answer ([#1343](https://github.com/vymalo/another-agentic-system/issues/1343)) ([62c7705](https://github.com/vymalo/another-agentic-system/commit/62c7705e84a39434dd31f1c8eb36bd8c51477344))
+* **provisioner:** give a Kombi the name and description adam needs ([#1351](https://github.com/vymalo/another-agentic-system/issues/1351)) ([130f5f7](https://github.com/vymalo/another-agentic-system/commit/130f5f762131115be74bc4988ffe9c45c35081e2))
+* **registry:** ask again before saying a new agent does not exist ([#1352](https://github.com/vymalo/another-agentic-system/issues/1352)) ([213e57e](https://github.com/vymalo/another-agentic-system/commit/213e57e6c1b0820fbcfc9e71d5b276159865d08d))
+* **teams:** stop a team's running members and keep their words ([#1348](https://github.com/vymalo/another-agentic-system/issues/1348)) ([f844eab](https://github.com/vymalo/another-agentic-system/commit/f844eabfab5ea2d68236aa769cd80eb5791d13ca))
+* **tools:** another person's agent counts as somebody else writing in a thread ([#1340](https://github.com/vymalo/another-agentic-system/issues/1340)) ([d6fbc02](https://github.com/vymalo/another-agentic-system/commit/d6fbc02846619dded02944f6516d5e81241e72b9))
+
+
+### Documentation
+
+* **tools:** ADR 0138 is accepted ([#1341](https://github.com/vymalo/another-agentic-system/issues/1341)) ([a7ac2c2](https://github.com/vymalo/another-agentic-system/commit/a7ac2c21d22a534d70735253fe45cef1bdffab1a))
+
 ## [0.57.0](https://github.com/vymalo/another-agentic-system/compare/v0.56.0...v0.57.0) (2026-12-25)
 
 
