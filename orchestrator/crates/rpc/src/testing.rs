@@ -51,6 +51,8 @@ pub use crate::route::strip_nulls;
 /// `(procedure, argument)`.
 const INTS: &[(&str, &str)] = &[
     ("listProjectThreads", "limit"),
+    ("listMySkills", "limit"),
+    ("listMySkills", "offset"),
     ("listSkillMarketplace", "limit"),
     ("listSkillMarketplace", "offset"),
     ("listMyMemories", "limit"),

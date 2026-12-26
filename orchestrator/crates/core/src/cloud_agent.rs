@@ -467,6 +467,9 @@ pub enum FormRule {
     /// Names an `own.` model of a key the person has not set, or whose key does not list that model (a
     /// person's own model key). The key is the person's alone: another person's model is the same answer.
     OwnKeyMissing,
+    /// Holds a character that draws nothing: a person cannot see it and a model can read it. Only a save to a
+    /// person's skill library is held to it ([`check_library_skill`](crate::skill_library::check_library_skill)).
+    HiddenCharacter,
 }
 
 impl FormRule {
@@ -483,6 +486,7 @@ impl FormRule {
             FormRule::Format => "format",
             FormRule::Duplicate => "duplicate",
             FormRule::OwnKeyMissing => "own_key_missing",
+            FormRule::HiddenCharacter => "hidden_character",
         }
     }
 }
@@ -497,7 +501,7 @@ pub struct FormIssue {
 }
 
 impl FormIssue {
-    fn new(field: impl Into<String>, rule: FormRule) -> Self {
+    pub(crate) fn new(field: impl Into<String>, rule: FormRule) -> Self {
         FormIssue {
             field: field.into(),
             rule,
@@ -703,7 +707,7 @@ fn opens_frontmatter(text: &str) -> bool {
 }
 
 /// The rule a one-line text of at most `max` characters breaks, if any.
-fn text_rule(text: &str, max: usize, one_line: bool) -> Option<FormRule> {
+pub(crate) fn text_rule(text: &str, max: usize, one_line: bool) -> Option<FormRule> {
     if text.trim().is_empty() {
         Some(FormRule::Empty)
     } else if text.chars().count() > max {

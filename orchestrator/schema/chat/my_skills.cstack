@@ -1,0 +1,105 @@
+part of "../chat.cstack"
+
+// A person's own skills, kept apart from their cloud agents (ADR 0140). Every procedure answers 404 `skill_library_off`
+// unless the deployment sets `cloudAgents.skills.library`. A skill is its owner's alone: another person's id is 404
+// `skill_not_found`. A cloud agent gets a copy, as one entry of its form's `skills` ({name, description, text, files}), so
+// nothing here changes a cloud agent.
+
+/// Where a skill came from, as the client says it: `kind` is `written`, `file` or `github`. The orchestrator fetches nothing
+/// from it. Only `github` has the other members: `repository` is `owner/name`, `path` the skill's folder in it (absent or
+/// empty: the root) and `commit` the whole commit it was read at (40 lowercase hex digits).
+type MySkillSource {
+  kind String
+  repository String?
+  path String?
+  commit String?
+}
+
+/// One saved skill. `title` is the person's name for it; `name` the name a cloud agent knows it by, which never changes.
+/// `files` is a map of path to text (`references/...` or `assets/...`), always there. `revision` is a decimal string.
+type MySkill {
+  id String
+  title String
+  name String
+  description String
+  text String
+  files Json
+  source MySkillSource
+  revision String
+  updatedAt String
+}
+
+/// One line of the list: the skill without its text. `size` is the bytes it weighs in a form, the unit of `maxSkillBytes`.
+type MySkillSummary {
+  id String
+  title String
+  name String
+  description String
+  size Int
+  fileCount Int
+  source MySkillSource
+  revision String
+  updatedAt String
+}
+
+/// What a save is held to: how many skills a person may have, the bytes of one, and of all together.
+type MySkillLimits {
+  maxSkills Int
+  maxSkillBytes Int
+  maxTotalBytes Int
+}
+
+/// A page of the person's skills, ordered by title. `total` is how many match the query, whatever the page; `nextOffset` is
+/// absent on the last page. `held` and `heldBytes` count all of the person's skills.
+type MySkillList {
+  items MySkillSummary[]
+  total Int
+  nextOffset Int?
+  held Int
+  heldBytes Int
+  limits MySkillLimits
+}
+
+/// `title` is one line of 1 to 80 characters; the other members follow the rules of `CloudAgentSkill`. No text may hold a
+/// character that draws nothing (rule `hidden_character`). `source` absent: `written`.
+type CreateMySkillRequest {
+  title String
+  name String
+  description String
+  text String
+  files Json?
+  source MySkillSource?
+}
+
+/// The whole skill again but its `name`, which stays. `revision` is the one that was read.
+type UpdateMySkillRequest {
+  revision String
+  title String
+  description String
+  text String
+  files Json?
+  source MySkillSource?
+}
+
+// GET /api/my-skills. `query` keeps the skills whose title, name or description holds it (case ignored; blank: all). `limit`
+// is 1 to 100 (default 100) and `offset` from 0.
+procedure listMySkills(query: String?, limit: Int?, offset: Int?): MySkillList
+  @allow(auth() != null)
+
+// GET /api/my-skills/{id}
+procedure getMySkill(id: String): MySkill
+  @allow(auth() != null)
+
+// POST /api/my-skills (201). 422 `skill_invalid` with `field` and `rule`; 409 `skill_name_taken`, `skill_limit` (too many)
+// or `skill_library_full` (too many bytes).
+mutation procedure createMySkill(body: CreateMySkillRequest): MySkill
+  @allow(auth() != null)
+
+// PUT /api/my-skills/{id}. As a create, and 409 `skill_changed` when the skill is at another revision.
+mutation procedure updateMySkill(id: String, body: UpdateMySkillRequest): MySkill
+  @allow(auth() != null)
+
+// DELETE /api/my-skills/{id} (204). The cloud agents that have a copy keep it. With a `revision`: 409 `skill_changed` when
+// the skill is at another one.
+mutation procedure deleteMySkill(id: String, revision: String?): NoContent
+  @allow(auth() != null)

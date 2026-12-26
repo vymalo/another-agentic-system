@@ -111,6 +111,7 @@ pub use app::{
 };
 pub use app::{ModelRelaySettings, RelayClosed, RelaySeat};
 pub use app::{ProofSettings, ProofStore};
+pub use app::{SkillLibrarySettings, SkillLibraryStore, SkillLibraryView};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agent_audit::{CLOUD_AGENT_CONFIRM_AFTER, CloudAgentAudit};

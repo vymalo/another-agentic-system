@@ -729,6 +729,7 @@ fn app_config_of(
         orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
         kombi_sharing(store),
         projects(cfg, store)?,
+        orch_store_postgres::PgSkillLibrary::from_pool(store.pool().clone()),
     ));
     // Shared projects (ADR 0139): present only when the file has a `projects` section.
     if let Some(settings) = &cfg.projects {
@@ -852,6 +853,17 @@ fn app_config_of(
         cfg.provisioner.as_ref(),
         store,
     )?;
+    // People's own skills (ADR 0140): kept in the thread store's own pool, where `cloudAgents.skills.library` says so.
+    app_config.skill_library = cfg
+        .cloud_agents
+        .as_ref()
+        .filter(|c| c.skill_library)
+        .map(|c| {
+            orch_app::SkillLibrarySettings::new(
+                orch_store_postgres::PgSkillLibrary::from_pool(store.pool().clone()),
+                c.offer.skills,
+            )
+        });
     // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
     // skills; a folder that breaks a rule refuses the start.
     app_config.skill_marketplace = crate::skill_marketplace::load(

@@ -9,4 +9,4 @@ A form has a `skills` list ([ADR 0131](../../../architecture/09-architecture-dec
 | `text` | the Markdown body, not empty, no control character |
 | `files` | optional text files by path under `references/` or `assets/`, at most 32, at most 4 path segments, no segment starting with `.` |
 
-The app can add a skill from the [skills catalogue](marketplace.md). `getSkillMarketplaceItem` answers the skill in this shape, and the person's form sends it in `skills` like one written by hand. The catalogue is read only and holds nothing of a person.
+The app can add a skill from the person's own [library](skill-library.md) or from the [skills catalogue](marketplace.md). `getSkillMarketplaceItem` answers the skill in this shape, and the person's form sends it in `skills` like one written by hand. The catalogue is read only and holds nothing of a person.

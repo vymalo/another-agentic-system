@@ -28,6 +28,8 @@ use orch_ports::{AgentOwner, CloudAgentRecord, CloudAgents, CloudAgentsError};
 pub struct CloudAgentsSettings {
     /// The kinds, models and tool servers a form may name.
     pub offer: CloudAgentOffer,
+    /// `cloudAgents.skills.library`: whether people have a library of skills (ADR 0140).
+    pub skill_library: bool,
     /// The label of each model, by id.
     pub model_labels: BTreeMap<String, String>,
     /// The name of each tool server, by id.
@@ -114,6 +116,7 @@ impl CloudAgentsSettings {
         };
         Ok(Some(CloudAgentsSettings {
             offer,
+            skill_library: section.skills.as_ref().is_some_and(|s| s.library),
             model_labels: section
                 .models
                 .iter()

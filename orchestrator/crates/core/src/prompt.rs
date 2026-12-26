@@ -89,21 +89,25 @@ impl PromptId {
     /// An id made of 16 bytes of entropy: the same bytes make the same id. The 128 bits are read
     /// as a number and cut to 36^12 values: the bias is 2^-76.
     pub fn from_entropy(entropy: [u8; 16]) -> Self {
-        const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-        let mut n = u128::from_be_bytes(entropy) % 36u128.pow(12);
-        let mut suffix = [b'0'; PromptId::SUFFIX_LEN];
-        for slot in suffix.iter_mut().rev() {
-            *slot = DIGITS[usize::try_from(n % 36).unwrap_or(0)];
-            n /= 36;
-        }
-        let suffix: String = suffix.iter().map(|b| char::from(*b)).collect();
-        PromptId(format!("{}{suffix}", Self::PREFIX))
+        PromptId(format!("{}{}", Self::PREFIX, base36_12(entropy)))
     }
 
     /// The text of the id.
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// 12 lowercase base-36 characters of 16 bytes of entropy.
+pub(crate) fn base36_12(entropy: [u8; 16]) -> String {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut n = u128::from_be_bytes(entropy) % 36u128.pow(12);
+    let mut suffix = [b'0'; PromptId::SUFFIX_LEN];
+    for slot in suffix.iter_mut().rev() {
+        *slot = DIGITS[usize::try_from(n % 36).unwrap_or(0)];
+        n /= 36;
+    }
+    suffix.iter().map(|b| char::from(*b)).collect()
 }
 
 impl fmt::Display for PromptId {

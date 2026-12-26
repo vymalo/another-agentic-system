@@ -58,6 +58,7 @@ mod sandbox;
 pub mod schedule;
 pub mod search;
 mod share;
+pub mod skill_library;
 mod step;
 mod step_artifacts;
 mod suggestions;

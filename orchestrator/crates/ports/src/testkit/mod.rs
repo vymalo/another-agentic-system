@@ -56,6 +56,7 @@ pub mod schedules;
 pub mod secret_store;
 pub mod signup;
 pub mod signup_proofs;
+pub mod skill_library;
 pub mod team_bindings;
 pub mod teams;
 pub mod thread_search;
@@ -2054,6 +2055,34 @@ macro_rules! profiles_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::profiles::$case(store).await,
                     None => eprintln!("skipped: no store of profile assignments available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `SkillLibrary` conformance case (ADR 0140). `$make` is an
+/// `async fn() -> Option<S>` (`None` skips the suite).
+#[macro_export]
+macro_rules! skill_library_conformance {
+    ($make:path) => {
+        $crate::skill_library_conformance!(@cases $make;
+            a_saved_skill_reads_back_whole_and_only_for_its_owner
+            the_room_and_the_name_are_kept
+            writers_at_once_keep_to_the_room
+            a_change_needs_the_revision_that_was_read
+            a_page_is_ordered_filtered_and_counted
+            erase_person_removes_the_skills_of_that_person_only
+            nothing_printed_holds_a_word_of_a_skill
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::skill_library::$case(store).await,
+                    None => eprintln!("skipped: no skill library available"),
                 }
             }
         )*

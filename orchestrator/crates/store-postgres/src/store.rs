@@ -144,6 +144,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0101_memory_learning.sql",
         "0102_project_agents.sql",
         "0103_project_standing.sql",
+        "0104_person_skills.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -3938,7 +3939,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 103);
+        assert_eq!(migrator.migrations().len(), 104);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

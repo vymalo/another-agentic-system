@@ -13,6 +13,7 @@
 - [cloudAgents: limits, instructions, idle](platform/cloud-agents-details.md)
 - [Skills in a cloud agent's form](platform/cloud-agent-skills.md)
 - [Skills: what they may and may not do](platform/cloud-agent-skills-rules.md)
+- [A person's skill library](platform/skill-library.md)
 - [Every key: ownKeys](platform/own-keys.md)
 - [Every key: marketplace](platform/marketplace.md)
 - [Every key: dacPlaneProvisioner](platform/dac-plane.md)

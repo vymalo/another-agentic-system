@@ -937,6 +937,7 @@ mod model_keys {
                             orch_ports::memory::MemoryCloudAgentStore::new(),
                         ),
                         orch_app::Projects::new(orch_ports::memory::MemoryProjectStore::new()),
+                        orch_ports::memory::MemorySkillLibrary::new(),
                     )),
                     ..AppConfig::default()
                 },

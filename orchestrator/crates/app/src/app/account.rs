@@ -49,7 +49,7 @@ use orch_core::{AccountId, ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
     Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, SignupProofs,
-    StoreError, ThreadListing, ThreadStore, Topic, UsageLedger,
+    SkillLibrary, StoreError, ThreadListing, ThreadStore, Topic, UsageLedger,
 };
 use orch_user_tools::OwnServers;
 use sha2::Sha256;
@@ -60,6 +60,7 @@ use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
 use super::proof::ProofStore;
 use super::signup::SignupStore;
+use super::skill_library::SkillLibraryStore;
 use crate::cloud_agent_sharing::KombiSharing;
 use crate::cloud_agents::CloudAgentRefusal;
 use crate::model_keys::ModelKeyTraces;
@@ -98,12 +99,13 @@ pub struct EraseStores {
     pub(super) model_keys: ModelKeyTraces,
     pub(super) sharing: KombiSharing,
     pub(super) projects: Projects,
+    pub(super) skills: Arc<dyn SkillLibraryStore>,
 }
 
 impl EraseStores {
     /// The stores of memory notes and grants, sign-up invitations, limit profiles, seen roles and own model keys
-    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off), and the person's memberships of
-    /// other people's cloud agents and of shared projects. API keys
+    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off), the person's memberships of
+    /// other people's cloud agents and of shared projects, and their own skills. API keys
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
     #[allow(clippy::too_many_arguments)]
@@ -116,6 +118,7 @@ impl EraseStores {
         model_keys: impl ModelKeyStore,
         sharing: KombiSharing,
         projects: Projects,
+        skills: impl SkillLibrary,
     ) -> Self {
         EraseStores {
             memory: Arc::new(memory),
@@ -126,6 +129,7 @@ impl EraseStores {
             model_keys: ModelKeyTraces::new(model_keys),
             sharing,
             projects,
+            skills: Arc::new(skills),
         }
     }
 }
@@ -496,7 +500,7 @@ impl<P: Ports> App<P> {
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
-        // the keys, the sign-up invitations, the memberships of other people's cloud agents and of shared projects, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
+        // the keys, the sign-up invitations, the memberships of other people's cloud agents and of shared projects, the kill-switch blocks, the records of safety stops the limit-profile assignment and the skills that name the person: both are rows the person's own account
         // owns, and the count is the one the "nothing to erase" check reads
         let keys = model_keys
             + self.erase_api_keys_of(user).await?
@@ -507,7 +511,8 @@ impl<P: Ports> App<P> {
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_safety_stops_of(user).await?
-            + self.erase_profile_of(user).await?;
+            + self.erase_profile_of(user).await?
+            + self.erase_skills_of(user).await?;
         // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
         // records a person's roles on each call), so they are no sign that an account existed.
         self.erase_person_roles_of(user).await?;

@@ -98,6 +98,7 @@ mod proof;
 mod safety_stops;
 mod settings;
 mod signup;
+mod skill_library;
 mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,
@@ -148,6 +149,7 @@ pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
     SignupRefusal, SignupSettings, SignupStore,
 };
+pub use skill_library::{SkillLibrarySettings, SkillLibraryStore, SkillLibraryView};
 pub use uploads::{
     JobFiles, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
     UploadSlot,
@@ -380,6 +382,9 @@ pub struct AppConfig {
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
     pub skill_marketplace: Option<crate::SkillMarketplace>,
+    /// People's own skills (ADR 0140, `cloudAgents.skills.library`). `None` (the default) keeps none, and every call
+    /// about them answers `skill_library_off`.
+    pub skill_library: Option<crate::SkillLibrarySettings>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -495,6 +500,7 @@ impl Default for AppConfig {
             kombi_sharing: None,
             projects: None,
             skill_marketplace: None,
+            skill_library: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

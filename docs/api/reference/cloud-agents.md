@@ -1,6 +1,6 @@
 # Cloud agents
 
-[Index](../reference.md).
+[Index](../reference.md). A person's own cloud agents. Off unless the deployment sets `cloudAgents`. [The rules](../config/platform/cloud-agents.md). More: [a person's own skills](cloud-agents-skills.md).
 
 A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](../config/platform/cloud-agents.md) says the rules.
 
