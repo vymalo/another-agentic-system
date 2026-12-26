@@ -8,8 +8,9 @@
 //!   lists again), the server's allow-list intersected with what it says, each tool named
 //!   `<server id>__<tool>` and marked in its `_meta["thread-tools/v1"]` with `reportsStep: true`
 //!   and `timeoutSecs`, and with `loading: "eager"` when the deployment attaches the server to the
-//!   calling agent's new threads by default (`defaultFor`). A server that cannot be listed is left
-//!   out and logged.
+//!   calling agent's new threads by default (`defaultFor`). A server that cannot be listed is logged,
+//!   and the tools its allow-list names are listed without their schema ([`stand_in`]), so the agent
+//!   can call one and read why it failed; with no allow-list the server is left out.
 //! - `tools/call`: the call is made upstream with the server's credentials, which this type holds
 //!   and no other part of the application sees (a [`ToolServerEndpoint`] prints no secret), and is
 //!   **one step** of the thread: `running` when it starts, then `completed`, `failed` or
@@ -568,6 +569,31 @@ fn definition(server: &Presented<'_>, tool: &ToolDef) -> Option<Tool> {
     Some(relayed.with_meta(MetaObject(meta)))
 }
 
+/// What a [`stand_in`] tells the model of its arguments, after what the deployment says the server is for.
+const STAND_IN_NOTE: &str = "The server did not say which arguments this tool takes, so it may be down. Call it with the arguments its name suggests. If the call fails, say that it failed.";
+
+/// The tool `name` of a server that could not be listed: what the deployment's own list says of it, with a
+/// schema that takes any argument. Without it the agent would not know that the server is attached at all,
+/// and would answer as if nothing were missing; with it the call is made, and is a step the person sees.
+fn stand_in(server: &Server, agent: &AgentId, name: &str) -> Option<Tool> {
+    let presented = Presented::of(server, agent);
+    let description = match &server.info.description {
+        Some(what) => format!("{what} {STAND_IN_NOTE}"),
+        None => STAND_IN_NOTE.to_owned(),
+    };
+    definition(
+        &presented,
+        &ToolDef {
+            name: name.to_owned(),
+            title: None,
+            description: Some(description),
+            input_schema: Map::new(),
+            output_schema: None,
+            annotations: None,
+        },
+    )
+}
+
 /// What the agent said of its call in the request's `_meta[thread-tools/v1]`.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct CallMeta {
@@ -857,7 +883,15 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
                     tracing::warn!(
                         server = %server.info.id,
                         reason = %error.public_detail(),
-                        "an attached MCP server could not be listed; its tools are left out"
+                        "an attached MCP server could not be listed; the agent gets the names of its allow-list and no schema"
+                    );
+                    tools.extend(
+                        server
+                            .info
+                            .tools
+                            .iter()
+                            .flatten()
+                            .filter_map(|name| stand_in(server, &ctx.claims.agent, name)),
                     );
                     continue;
                 }

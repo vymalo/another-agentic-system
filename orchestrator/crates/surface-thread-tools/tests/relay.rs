@@ -379,6 +379,44 @@ async fn a_server_that_cannot_be_listed_is_left_out_and_the_rest_is_listed() {
     assert_eq!(names, ["get_ui_catalog", "turn_output", "docs__echo"]);
 }
 
+/// A server the deployment names tools of is still told to the agent when it is down: the names, with no
+/// schema, so that the agent calls one and reads the failure instead of answering as if it had no such tool.
+#[tokio::test]
+async fn a_server_that_cannot_be_listed_keeps_the_names_of_its_allow_list_and_a_call_says_why() {
+    let mut list = servers();
+    list[1].0.description = Some("Reads the docs.".to_owned());
+    list[1].0.default_for = vec![AgentId::new("plain")];
+    let r = start(&list, list.clone()).await;
+    let thread = r.h.working_thread("plain").await;
+    r.attach(thread, &["docs"]).await;
+    r.memory.set_down(DOCS, true);
+    let client = r.client(thread, "plain").await;
+    let tools = client.list_all_tools().await.unwrap();
+    let echo = tools.iter().find(|t| t.name == "docs__echo").unwrap();
+    let said = echo.description.as_deref().unwrap();
+    assert!(
+        said.starts_with("Reads the docs. The server did not say"),
+        "{said}"
+    );
+    assert_eq!(*echo.input_schema, object(json!({"type": "object"})));
+    assert_eq!(
+        serde_json::to_value(echo.meta.as_ref().unwrap()).unwrap()["thread-tools/v1"]["loading"],
+        json!("eager"),
+        "a default stays in the first request"
+    );
+
+    let out = call(&client, "docs__echo", json!({"text": "x"})).await;
+    assert!(out.is_error);
+    assert!(out.text.contains("could not be reached"), "{}", out.text);
+    let steps = r.steps(thread).await;
+    assert_eq!(steps.last().unwrap().state, StepState::Failed);
+
+    // back up: the call the agent makes by the name alone goes through
+    r.memory.set_down(DOCS, false);
+    let out = call(&client, "docs__echo", json!({"text": "x"})).await;
+    assert!(!out.is_error, "{}", out.text);
+}
+
 // ---- tools/call ----------------------------------------------------------------------------
 
 #[tokio::test]
