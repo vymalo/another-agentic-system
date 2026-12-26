@@ -54,6 +54,7 @@ mod links;
 mod memory;
 mod metrics;
 mod model_keys;
+mod my_skills;
 mod oauth;
 mod problem;
 mod profiles;
@@ -685,6 +686,17 @@ pub fn router_with_surfaces<P: Ports>(
                     get(cloud_agents::list::<P>).post(cloud_agents::create::<P>),
                 )
                 .route("/api/cloud-agents/offer", get(cloud_agents::offer::<P>))
+                .route(
+                    // A person's own skills (ADR 0140): 404 `skill_library_off` unless the deployment keeps them.
+                    "/api/my-skills",
+                    get(my_skills::list::<P>).post(my_skills::create::<P>),
+                )
+                .route(
+                    "/api/my-skills/{id}",
+                    get(my_skills::get::<P>)
+                        .put(my_skills::update::<P>)
+                        .delete(my_skills::delete::<P>),
+                )
                 .route(
                     "/api/skill-marketplace",
                     get(cloud_agents::marketplace_list::<P>),

@@ -17,7 +17,7 @@ Every step can repeat. A second call is a `NotFound`. Test: `tests/account.rs`.
 
 ## When a feature is off
 
-`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles and seen roles. It also clears own model keys, [within limits](#own-model-keys-with-ownkeys-off). API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
+`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles, seen roles and the person's own skills. It also clears own model keys, [within limits](#own-model-keys-with-ownkeys-off). API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
 
 These stay:
 

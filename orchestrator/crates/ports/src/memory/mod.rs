@@ -35,6 +35,7 @@ mod schedules;
 mod secrets;
 mod signup;
 mod signup_proofs;
+mod skill_library;
 mod store;
 mod team_bindings;
 mod teams;
@@ -77,6 +78,7 @@ pub use run_leases::{MemoryModelCredentials, MemoryRunBindingStore, MemoryRunLea
 pub use secrets::MemorySecretStore;
 pub use signup::MemorySignupInvites;
 pub use signup_proofs::MemorySignupProofs;
+pub use skill_library::MemorySkillLibrary;
 pub use store::MemoryStore;
 pub use tier::FixedTier;
 pub use tools::{MemoryToolServer, MemoryToolServers, ToolScript};

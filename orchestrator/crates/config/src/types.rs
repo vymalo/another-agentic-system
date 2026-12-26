@@ -543,6 +543,11 @@ pub struct CloudAgentSkills {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1024, max = 67_108_864))]
     pub max_total_bytes: Option<u32>,
+    /// Whether each person has a library of skills of their own, apart from their cloud agents (ADR 0140): at
+    /// most 1000 skills and 64 MiB together, each held to `maxSkillBytes`. Absent or `false`: there is none, and its
+    /// procedures answer `skill_library_off`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub library: bool,
 }
 
 /// A model a person may pick for a cloud agent.

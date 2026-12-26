@@ -26,7 +26,8 @@ const TOPICS = [
   ["memory-lessons", "Memory: lessons", "What agents learned with the person: [the contract](../memory-v1/lessons.md).", [["chat/memory.cstack", ["listMyLessonPlaces", "listMyLessons", "forgetMyLesson", "forgetMyLessons", "getMyLearning", "putMyLearning"]]]],
   ["devices", "Push devices", null, [["chat/devices.cstack", ["listMyDevices", "registerDevice", "deleteDevice", "sendTestPush"]]]],
   ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
-  ["cloud-agents", "Cloud agents", null, [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
+  ["cloud-agents", "Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. [The rules](../config/platform/cloud-agents.md). More: [a person's own skills](cloud-agents-skills.md).", [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
+  ["cloud-agents-skills", "My skills", null, ["chat/my_skills.cstack"]],
   ["shared-agents", "Shared agents", "A person's cloud agent, and the people its creator invites: [the contract](../shared-cloud-agents-v1.md).", [["chat/cloud_agents.cstack", ["getCloudAgentAccess", "listSharedCloudAgents", "acceptCloudAgentInvitation", "listCloudAgentInvitations", "createCloudAgentInvitation", "revokeCloudAgentInvitation"]]]],
   ["shared-projects", "Shared projects", "Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md).", [["chat/projects.cstack", ["listProjects", "createProject", "getProject", "updateProject", "deleteProject", "getProjectAccess", "listProjectAgents", "addProjectAgent", "removeProjectAgent"]]]],
   ["shared-projects-people", "People of a project", "Who is in a project, and how they join: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectPeople", "setProjectRole", "removeProjectPerson", "listProjectInvitations", "createProjectInvitation", "revokeProjectInvitation", "previewProjectInvitation", "acceptProjectInvitation"]]]],
@@ -141,6 +142,11 @@ const WHAT = {
   setMyModelKey: "Sets or replaces the person's key. Write only.",
   deleteMyModelKey: "Deletes the person's key of a provider.",
   setMyModelKeyCap: "Sets or clears the day's token cap.",
+  listMySkills: "Lists the person's own skills by title, without their texts, and says how much room is left.",
+  getMySkill: "Reads one of the person's own skills, whole.",
+  createMySkill: "Saves a skill of the person's own, after the checks of a form's skill and one for hidden characters.",
+  updateMySkill: "Changes a skill that is still at the revision that was read; its name stays.",
+  deleteMySkill: "Deletes a skill; the cloud agents that have a copy keep it.",
   listSkillMarketplace: "Lists the skills catalogue, by id, with a query and pages.",
   getSkillMarketplaceItem: "Reads one catalogue skill, in the shape a form's skills take.",
   listToolServers: "Lists the tool servers the deployment offers.",
@@ -234,6 +240,7 @@ const GROUPS = {
   "chat/memory.cstack": ["Memory", "A person's own notes and which agents may read and write them. Off unless the deployment sets `memory`; see [a person's memory](memory-v1.md)."],
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],
   "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/platform/cloud-agents.md) says the rules."],
+  "chat/my_skills.cstack": ["My skills", "A person's own skills, apart from their cloud agents. Off unless the deployment sets `cloudAgents.skills.library`; see [what it keeps](config/platform/skill-library.md)."],
   "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/comments.cstack": ["Comments and pins", "Notes on a thread's messages, and the messages it keeps pinned."],
@@ -357,7 +364,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

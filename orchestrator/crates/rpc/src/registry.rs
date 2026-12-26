@@ -318,6 +318,11 @@ pub mod agents_table {
         unary list_cloud_agent_invitations = "listCloudAgentInvitations" Get "/api/cloud-agents/{id}/invitations" query [] headers [] body false;
         unary create_cloud_agent_invitation = "createCloudAgentInvitation" Post "/api/cloud-agents/{id}/invitations" query [] headers [] body true;
         unary revoke_cloud_agent_invitation = "revokeCloudAgentInvitation" Delete "/api/cloud-agents/{id}/invitations/{invitationId}" query [] headers [] body false;
+        unary list_my_skills = "listMySkills" Get "/api/my-skills" query ["query", "limit", "offset"] headers [] body false;
+        unary get_my_skill = "getMySkill" Get "/api/my-skills/{id}" query [] headers [] body false;
+        unary create_my_skill = "createMySkill" Post "/api/my-skills" query [] headers [] body true;
+        unary update_my_skill = "updateMySkill" Put "/api/my-skills/{id}" query [] headers [] body true;
+        unary delete_my_skill = "deleteMySkill" Delete "/api/my-skills/{id}" query ["revision"] headers [] body false;
         unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
         unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
         unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;

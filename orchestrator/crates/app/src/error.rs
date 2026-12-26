@@ -15,6 +15,7 @@ use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
 use orch_authz::Permission;
+use orch_core::skill_library::SkillLibraryRefusal;
 use orch_user_tools::UserToolRefusal;
 
 /// Application failure. The API maps these to RFC 9457 problems by [`class`](Classify::class).
@@ -136,6 +137,10 @@ pub enum AppError {
     /// [`CloudAgentRefusal`].
     #[error(transparent)]
     CloudAgent(CloudAgentRefusal),
+    /// A call about a person's own skills is refused (ADR 0140): the deployment keeps none, a field breaks its rule,
+    /// the name is taken, the library is full. See [`SkillLibraryRefusal`].
+    #[error(transparent)]
+    SkillLibrary(#[from] SkillLibraryRefusal),
     /// A call about a shared project is refused (ADR 0139). See [`ProjectRefusal`].
     #[error(transparent)]
     Project(ProjectRefusal),
@@ -471,6 +476,7 @@ impl Classify for AppError {
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
             },
             AppError::CloudAgent(refusal) => refusal.class(),
+            AppError::SkillLibrary(refusal) => refusal.class(),
             AppError::Project(refusal) => refusal.class(),
             AppError::ModelKey(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
@@ -555,6 +561,7 @@ impl Classify for AppError {
             | AppError::Limits(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
+            | AppError::SkillLibrary(_)
             | AppError::Project(_)
             | AppError::ModelKey(_)
             | AppError::Prompt(_)
@@ -666,6 +673,9 @@ mod tests {
             AppError::Account(AccountRefusal::ConfirmationMismatch),
             AppError::Account(AccountRefusal::Busy { running: 2 }),
             AppError::CloudAgent(CloudAgentRefusal::Off),
+            AppError::SkillLibrary(SkillLibraryRefusal::Off),
+            AppError::SkillLibrary(SkillLibraryRefusal::Changed),
+            AppError::SkillLibrary(SkillLibraryRefusal::Full),
             AppError::Project(ProjectRefusal::Off),
             AppError::Project(ProjectRefusal::Forbidden),
             AppError::Project(ProjectRefusal::StaleRevision),
@@ -793,6 +803,7 @@ mod tests {
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
                 },
                 AppError::CloudAgent(refusal) => refusal.class(),
+                AppError::SkillLibrary(refusal) => refusal.class(),
                 AppError::Project(refusal) => refusal.class(),
                 AppError::ModelKey(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {

@@ -15,21 +15,24 @@ use bytes::Bytes;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{
     AccountEraseSettings, AccountRefusal, App, AppConfig, AppError, InboxConfig, InboxWorker,
-    LateSource, LinkSettings, Permission, Policy, RoleGrant,
+    LateSource, LinkSettings, Permission, Policy, RoleGrant, SkillLibrarySettings,
 };
 use orch_cell::Cell;
+use orch_core::cloud_agent::CloudAgentSkill;
+use orch_core::skill_library::{SkillDraft, SkillId, SkillSource};
 use orch_core::{
     AccountId, Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageTotalData,
-    ThreadId, ThreadState, Timer, TokenCounts, UsageMonth, UserId, UserMessageData,
+    SkillLimits, ThreadId, ThreadState, Timer, TokenCounts, UsageMonth, UserId, UserMessageData,
 };
 use orch_ports::memory::{
-    FixedClock, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
+    FixedClock, MemoryArtifacts, MemorySkillLibrary, MemoryStore, MemoryWakeup, ScriptedAgent,
+    SeqIds,
 };
 use orch_ports::{
     AccountLink, ArtifactMeta, ArtifactStore, Commit, ExternalId, ExternalLogin, InboxId,
-    InboxPayload, InboxStatus, LinkFlow, LinkFlowError, LinkProvider, LinkRemoved, LinkStart,
-    LinkState, NewEvent, NewInbox, NewThreadRecord, PortSet, Principal, RefuseAll, Role,
-    ThreadStore, UsageLedger as _,
+    InboxPayload, InboxStatus, LibraryRoom, LinkFlow, LinkFlowError, LinkProvider, LinkRemoved,
+    LinkStart, LinkState, NewEvent, NewInbox, NewThreadRecord, PortSet, Principal, RefuseAll, Role,
+    SkillLibrary as _, ThreadStore, UsageLedger as _,
 };
 use orch_workers::{UsageSweepConfig, UsageSweepWorker};
 use support::{alice, directory};
@@ -217,6 +220,14 @@ fn rig_with(
     erase: bool,
     devices: Option<orch_app::DeviceSettings>,
 ) -> Rig {
+    let config = AppConfig {
+        devices,
+        ..AppConfig::default()
+    };
+    rig_from(github, erase, config)
+}
+
+fn rig_from(github: Option<&Github>, erase: bool, config: AppConfig) -> Rig {
     let store = MemoryStore::new();
     let files = MemoryArtifacts::new();
     let clock = FixedClock::new(NOW.parse().unwrap());
@@ -241,8 +252,7 @@ fn rig_with(
                 policy: policy(),
                 links: github.map(|g| LinkSettings::new(Arc::new(g.clone()))),
                 account_erase: erase.then(settings),
-                devices,
-                ..AppConfig::default()
+                ..config
             },
         )
         .expect("a valid configuration"),
@@ -577,6 +587,49 @@ async fn everything_of_the_person_goes_and_nothing_of_anybody_else() {
     assert!(!pseudonym.as_str().contains("ana"));
     assert_eq!(rig.app.accounts_erased(), 1);
     assert_eq!(rig.app.delete_stats().threads_deleted, 3);
+}
+
+#[tokio::test]
+async fn the_persons_own_skills_go_and_nobody_elses() {
+    let library = MemorySkillLibrary::new();
+    let config = AppConfig {
+        skill_library: Some(SkillLibrarySettings::new(
+            library.clone(),
+            SkillLimits::default(),
+        )),
+        ..AppConfig::default()
+    };
+    let rig = rig_from(None, true, config);
+    let (me, other) = (UserId::new(ANA), UserId::new("ben@example.test"));
+    let draft = SkillDraft {
+        title: "Release notes".into(),
+        skill: CloudAgentSkill {
+            name: "release-notes".into(),
+            description: "When a release is due".into(),
+            text: "Write them.".into(),
+            files: BTreeMap::new(),
+        },
+        source: SkillSource::Written,
+    };
+    let room = LibraryRoom {
+        skills: 10,
+        bytes: 10_000,
+    };
+    let (mine, theirs) = (
+        SkillId::from_entropy([1; 16]),
+        SkillId::from_entropy([2; 16]),
+    );
+    for (owner, id) in [(&me, &mine), (&other, &theirs)] {
+        library
+            .insert(owner, id, &draft, room, at(NOW))
+            .await
+            .unwrap();
+    }
+
+    rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+
+    assert_eq!(library.get(&me, &mine).await.unwrap(), None);
+    assert!(library.get(&other, &theirs).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -937,6 +990,7 @@ mod model_keys {
                             orch_ports::memory::MemoryCloudAgentStore::new(),
                         ),
                         orch_app::Projects::new(orch_ports::memory::MemoryProjectStore::new()),
+                        orch_ports::memory::MemorySkillLibrary::new(),
                     )),
                     ..AppConfig::default()
                 },

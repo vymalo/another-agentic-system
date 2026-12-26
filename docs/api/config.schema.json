@@ -717,6 +717,10 @@
       "additionalProperties": false,
       "description": "The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131 (amendment 14): the default is the recommended 256 KiB, and a deployment may change it.",
       "properties": {
+        "library": {
+          "description": "Whether each person has a library of skills of their own, apart from their cloud agents (ADR 0140): at most 1000 skills and 64 MiB together, each held to `maxSkillBytes`. Absent or `false`: there is none, and its procedures answer `skill_library_off`.",
+          "type": "boolean"
+        },
         "maxSkillBytes": {
           "description": "The most bytes of one skill, its description, text and files together: 1 KiB to 16 MiB. Absent: 262144 (256 KiB).",
           "format": "uint32",

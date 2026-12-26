@@ -121,6 +121,7 @@ mod search;
 mod secrets;
 mod signup;
 mod signup_proofs;
+mod skill_library;
 mod store;
 mod team_bindings;
 mod teams;
@@ -303,6 +304,10 @@ pub use signup::{
     NewInvitation, SignupError, SignupInvites,
 };
 pub use signup_proofs::SignupProofs;
+pub use skill_library::{
+    LibraryPage, LibraryQuery, LibraryRoom, MAX_LIBRARY_PAGE, SavedSkillSummary, SkillLibrary,
+    SkillLibraryError,
+};
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ContextThread, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease,

@@ -273,7 +273,7 @@ pub(crate) async fn delete<P: Ports>(
 
 /// `query`, `limit` and `offset`, each optional: `query` is text, the others whole numbers. Any other
 /// member, a repeat or a number that is not one is a 400 in fixed words.
-fn marketplace_page_of(query: Option<String>) -> ApiResult<(Option<String>, Option<usize>, usize)> {
+pub(crate) fn page_of(query: Option<String>) -> ApiResult<(Option<String>, Option<usize>, usize)> {
     let (mut text, mut limit, mut offset) = (None, None, None);
     for pair in query.as_deref().unwrap_or_default().split('&') {
         if pair.is_empty() {
@@ -339,7 +339,7 @@ pub(crate) async fn marketplace_list<P: Ports>(
     Extension(_principal): Extension<Principal>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult<Response> {
-    let (text, limit, offset) = marketplace_page_of(raw)?;
+    let (text, limit, offset) = page_of(raw)?;
     let page = state
         .app
         .list_skill_marketplace(text.as_deref(), limit, offset)?;

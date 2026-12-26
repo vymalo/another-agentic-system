@@ -101,7 +101,11 @@ fn the_skill_sizes_default_to_the_codes_and_a_deployment_may_set_them() {
     assert_eq!(skills.max_skill_bytes, Some(524_288));
     assert_eq!(skills.max_total_bytes, Some(16_777_216));
     let only = format!("{GOOD}  skills: {{ maxSkillBytes: 1048576 }}\n");
-    assert!(load(&with(JWT_SUB, &only), &env()).is_ok());
+    let valid = load(&with(JWT_SUB, &only), &env()).unwrap();
+    assert!(!valid.config.cloud_agents.unwrap().skills.unwrap().library);
+    let library = format!("{GOOD}  skills: {{ library: true }}\n");
+    let valid = load(&with(JWT_SUB, &library), &env()).unwrap();
+    assert!(valid.config.cloud_agents.unwrap().skills.unwrap().library);
 }
 
 #[test]
