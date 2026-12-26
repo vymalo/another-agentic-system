@@ -32,10 +32,7 @@ type ApiResult<T> = Result<T, ApiError>;
 pub(crate) fn routes<P: Ports>(state: ApiState<P>) -> Router {
     Router::new()
         .route("/api/me/lesson-places", get(places::<P>))
-        .route(
-            "/api/me/lessons",
-            get(list::<P>).delete(forget_all::<P>),
-        )
+        .route("/api/me/lessons", get(list::<P>).delete(forget_all::<P>))
         .route("/api/me/lessons/{lessonId}", delete(forget::<P>))
         .with_state(state)
 }

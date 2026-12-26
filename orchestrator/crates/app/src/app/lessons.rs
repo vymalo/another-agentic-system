@@ -20,9 +20,8 @@ use orch_core::{
     Timestamp, UserId, report,
 };
 use orch_ports::{
-    AgentClient, AgentError, AgentListing, IdGen, Lesson, LessonAnswer, LessonCall,
-    LessonPlace, LessonTier, MAX_LESSON_ARGUMENT_BYTES, PersonStamp, Ports, Principal,
-    RegistryEntry, ThreadStore,
+    AgentClient, AgentError, AgentListing, IdGen, Lesson, LessonAnswer, LessonCall, LessonPlace,
+    MAX_LESSON_ARGUMENT_BYTES, PersonStamp, Ports, Principal, RegistryEntry, ThreadStore,
 };
 
 use super::projects::project_id;
@@ -33,8 +32,8 @@ use crate::{AppError, Permission, Requester as _, Resource};
 pub const DEFAULT_LESSON_PAGE: usize = 50;
 /// The most lessons of one page.
 pub const MAX_LESSON_PAGE: usize = 100;
-/// The pages read of one agent, of [`orch_ports::LESSON_PAGE`] each: a bound on what one answer can cost.
-const PAGES_OF_AN_AGENT: usize = 10;
+/// The pages read of one agent, of 50 each by the contract's default: a bound on what one answer can cost.
+const PAGES_OF_AN_AGENT: usize = 20;
 /// The conversations named of one lesson, the newest.
 const NAMED_SOURCES: usize = 20;
 /// How long one agent may take for all of a call.
@@ -283,7 +282,7 @@ impl<P: Ports> App<P> {
     }
 
     /// The lessons of `place`, the last changed first, `limit` of them after `cursor`. `limit` is clamped to
-    /// `1..=`[`MAX_LESSON_PAGE`] (default [`DEFAULT_LESSON_PAGE`]). Of each agent the 1,000 last changed count.
+    /// `1..=`[`MAX_LESSON_PAGE`] (default [`DEFAULT_LESSON_PAGE`]). Of each agent the last changed 20 pages count.
     ///
     /// # Errors
     /// [`AppError::NotFound`] for a project the caller is not in and an agent they may not use,
@@ -473,8 +472,8 @@ impl<P: Ports> App<P> {
             kind: None,
         };
         let agent = entry.endpoint.id.clone();
-        let grant = IdentityGrant::main(thread, 1, agent, asked.person.clone())
-            .with_project(asked.claim.clone());
+        let grant =
+            IdentityGrant::main(thread, 1, agent, asked.person.clone()).with_project(asked.claim);
         self.ports()
             .agents()
             .lesson_call(&entry.endpoint, &person, &grant, call)
@@ -486,11 +485,12 @@ impl<P: Ports> App<P> {
         asked: &'a Asked,
         call: &LessonCall,
     ) -> Vec<(&'a RegistryEntry, Result<Option<LessonAnswer>, AgentError>)> {
-        futures::stream::iter(&asked.agents)
-            .map(|entry| async move {
-                let answer = self.lesson_call(entry, asked, call.clone());
-                (entry, self.ask_one(entry, answer).await)
-            })
+        // collected first: a lazy closure over a borrow does not go in a spawned task
+        let asks = asked.agents.iter().map(|entry| async move {
+            let answer = self.lesson_call(entry, asked, call.clone());
+            (entry, self.ask_one(entry, answer).await)
+        });
+        futures::stream::iter(asks.collect::<Vec<_>>())
             .buffered(CARD_READS_AT_ONCE)
             .collect()
             .await
@@ -498,11 +498,11 @@ impl<P: Ports> App<P> {
 
     /// Every lesson of the place, and the agents that could not be asked.
     async fn held(&self, asked: &Asked, search: Option<&str>) -> Held {
-        let answers: Vec<_> = futures::stream::iter(&asked.agents)
-            .map(|entry| async move {
-                let all = self.all_of(entry, asked, search);
-                (entry, self.ask_one(entry, all).await)
-            })
+        let asks = asked.agents.iter().map(|entry| async move {
+            let all = self.all_of(entry, asked, search);
+            (entry, self.ask_one(entry, all).await)
+        });
+        let answers: Vec<_> = futures::stream::iter(asks.collect::<Vec<_>>())
             .buffered(CARD_READS_AT_ONCE)
             .collect()
             .await;
@@ -593,7 +593,7 @@ impl<P: Ports> App<P> {
     ) -> Result<Vec<ListedLesson>, AppError> {
         let named = |lesson: &Lesson| {
             let mut sources = lesson.sources.clone();
-            sources.sort_by(|a, b| b.at.cmp(&a.at));
+            sources.sort_by_key(|source| std::cmp::Reverse(source.at));
             sources.truncate(NAMED_SOURCES);
             sources
         };

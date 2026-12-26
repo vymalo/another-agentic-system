@@ -74,8 +74,9 @@ impl MemoryOffer {
                 search,
                 cursor,
             } => {
-                let mut request =
-                    json!({ "op": "list", "place": place(at)?, "limit": LESSON_PAGE });
+                // no `limit`: metadata is a protobuf `Value`, which writes 100 as `100.0`, and an agent that
+                // reads a whole number refuses that. Its own page size serves as well.
+                let mut request = json!({ "op": "list", "place": place(at)? });
                 if let Some(search) = search {
                     request["search"] = json!(search);
                 }

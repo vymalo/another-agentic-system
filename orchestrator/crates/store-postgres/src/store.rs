@@ -22,8 +22,9 @@ use orch_ports::{
 use tokio_postgres::Row as PgRow;
 
 use crate::codec::{
-    binding_from_row, enum_str, event_from_row, get, get_ts, get_ts_opt, inbox_cols, inbox_from_row,
-    outbox_cols, outbox_from_row, parse_enum, thread_cols, thread_from_row, to_db, ts,
+    binding_from_row, enum_str, event_from_row, get, get_ts, get_ts_opt, inbox_cols,
+    inbox_from_row, outbox_cols, outbox_from_row, parse_enum, thread_cols, thread_from_row, to_db,
+    ts,
 };
 use crate::error::{SqlError, is_unique_violation, migrate_err, refused_while_starting, store_err};
 use crate::notify::notify;

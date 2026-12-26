@@ -22,7 +22,8 @@ const TOPICS = [
   ["links", "Linked accounts", null, ["chat/links.cstack"]],
   ["sign-up-and-limits", "Sign-up and limits", null, ["chat/signup.cstack", "chat/profiles.cstack"]],
   ["kill-switch-and-reports", "Kill switch, stops and reports", "An operator blocks a person or reads the safety stops; a person reports an answer.", ["chat/blocks.cstack", "chat/safety_stops.cstack", "chat/answer_reports.cstack"]],
-  ["memory", "Memory", null, ["chat/memory.cstack"]],
+  ["memory", "Memory", "More: [what agents learned](memory-lessons.md).", [["chat/memory.cstack", ["listMyMemories", "createMyMemory", "editMyMemory", "deleteMyMemory", "getMyMemorySettings", "putMyMemorySettings", "putThreadMemory"]]]],
+  ["memory-lessons", "Memory: lessons", "What agents learned with the person: [the contract](../memory-v1/lessons.md).", [["chat/memory.cstack", ["listMyLessonPlaces", "listMyLessons", "forgetMyLesson", "forgetMyLessons"]]]],
   ["devices", "Push devices", null, [["chat/devices.cstack", ["listMyDevices", "registerDevice", "deleteDevice", "sendTestPush"]]]],
   ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
   ["cloud-agents", "Cloud agents", null, [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
@@ -354,7 +355,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

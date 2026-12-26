@@ -2830,7 +2830,7 @@ impl AgentClient for ScriptedAgent {
                                 .is_none_or(|s| lesson.root_cause.contains(s))
                     });
                     let mut found: Vec<Lesson> = found.map(|(_, l)| l.clone()).collect();
-                    found.sort_by(|a, b| b.updated.cmp(&a.updated));
+                    found.sort_by_key(|lesson| std::cmp::Reverse(lesson.updated));
                     let end = from.saturating_add(SCRIPTED_LESSON_PAGE);
                     LessonAnswer::Page {
                         next: (end < found.len()).then(|| end.to_string()),

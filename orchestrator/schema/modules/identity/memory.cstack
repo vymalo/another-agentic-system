@@ -89,3 +89,76 @@ mutation procedure putMyMemorySettings(body: MemoryGrantRequest): MemorySettings
 // temporary thread, a helper's or one that an event of a repository started.
 mutation procedure putThreadMemory(threadId: String, body: ThreadMemory): ThreadMemory
   @allow(auth() != null)
+
+/// A place that can hold lessons: `person` (what all agents of the person share), `project` or `agent` (what one agent
+/// learned with the person), the last two with their `placeId`. `count` is how many lessons it holds, 0 included.
+type LessonPlace {
+  place String
+  placeId String?
+  name String?
+  count Int
+}
+
+/// The person's own place, then their projects, then their agents. `unanswered` is the agents the person may use that could
+/// not be asked. `complete` is false when anything may be missing, an agent that is not named included.
+type LessonPlaces {
+  places LessonPlace[]
+  unanswered String[]
+  complete Boolean
+}
+
+/// A thread a lesson was learned in, which the person may open, and the agent that learned it there.
+type LessonSource {
+  threadId String
+  agent String
+  at String
+}
+
+/// What an agent learned: `rootCause` is what goes wrong, `remedy` what to do. `tier` is `local` (one agent learned it) or
+/// `shared` (it held up and was reviewed). `sources` are the last 20 threads the person may open; `conversations` counts them all.
+type Lesson {
+  id String
+  tier String
+  rootCause String
+  remedy String
+  rationale String
+  sources LessonSource[]
+  conversations Int
+  created String
+  updated String
+  canForget Boolean
+}
+
+/// The last changed first. `next` is absent on the last page. `unanswered` and `complete` are as in `LessonPlaces`.
+type LessonList {
+  lessons Lesson[]
+  next String?
+  unanswered String[]
+  complete Boolean
+}
+
+/// `forgotten` is how many went. While `complete` is false an agent may still hold some: the same call again is harmless.
+type LessonsForgotten {
+  forgotten Int
+  unanswered String[]
+  complete Boolean
+}
+
+// GET /api/me/lesson-places (`docs/api/memory-v1/lessons.md`). Agents keep the lessons: each is asked, signed as the person.
+// 403 for an API key; 404 `memory_disabled`.
+procedure listMyLessonPlaces(): LessonPlaces
+  @allow(auth() != null)
+
+// GET /api/me/lessons. `limit` is 1 to 100 (default 50); `search` is 1 to 128 bytes. 400 for a place or a cursor that is none;
+// 404 for a project the caller is not in and an agent they may not use.
+procedure listMyLessons(place: String, placeId: String?, search: String?, cursor: String?, limit: Int?): LessonList
+  @allow(auth() != null)
+
+// DELETE /api/me/lessons/{lessonId}: with its evidence, at every agent that may hold it, so it is not learned again from the
+// same chats. Idempotent. 403 when the person may not delete it (a project's shared lesson, for a member).
+mutation procedure forgetMyLesson(lessonId: String, place: String, placeId: String?): LessonsForgotten
+  @allow(auth() != null)
+
+// DELETE /api/me/lessons: every one of the place that the person may delete.
+mutation procedure forgetMyLessons(place: String, placeId: String?): LessonsForgotten
+  @allow(auth() != null)

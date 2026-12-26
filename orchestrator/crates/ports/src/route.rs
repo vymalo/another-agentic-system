@@ -200,6 +200,7 @@ mod tests {
                 | Call::Cancel { .. }
                 | Call::Find { .. }
                 | Call::ForgetProject { .. }
+                | Call::Lessons { .. }
                 | Call::Schedule { .. }
                 | Call::Firings { .. } => None,
             })
