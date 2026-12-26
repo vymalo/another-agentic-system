@@ -2,7 +2,7 @@
 
 [Index](../reference.md). Who is in a project, and how they join: [the contract](../shared-projects-v1.md).
 
-Chats, agents and documents several people use. Off without the `projects` section: every procedure answers 404 `projects_off`.
+Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`.
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

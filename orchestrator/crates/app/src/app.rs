@@ -87,6 +87,7 @@ pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
 mod project_agents;
+mod project_copies;
 pub use project_agents::ProjectAgentView;
 mod project_chats;
 mod project_line;
@@ -229,7 +230,6 @@ const MAX_INBOX_KEY_CHARS: usize = 256;
 /// Most bytes of text a stored CI report may carry (its summary is the bulk of it).
 const MAX_REPORT_BYTES: usize = 64 * 1024;
 const MAX_TITLE_CHARS: usize = 200;
-const DEFAULT_TITLE_CHARS: usize = 80;
 
 /// Tunables of the thread service.
 #[derive(Debug, Clone)]
@@ -943,10 +943,6 @@ fn check_catalog(catalog: Option<&UiCatalogData>) -> Result<(), AppError> {
             .map_err(|e| AppError::Invalid(format!("invalid UI catalog: {e}")))?;
     }
     Ok(())
-}
-
-fn default_title(text: &str) -> String {
-    orch_core::first_words(text, DEFAULT_TITLE_CHARS)
 }
 
 /// The claims a commit is made under, and the row it ends with it.

@@ -536,9 +536,20 @@ impl<P: Ports> App<P> {
         fork: ThreadId,
         events: &[Event],
     ) -> Result<(), AppError> {
-        // A fork of a thread with many files copies a few at a time.
+        self.copy_artifacts(parent, fork, file_refs(events)).await
+    }
+
+    /// Copies the kept files `hashes` from the keys of the thread `parent` to those of `fork`, as
+    /// [`copy_files_to_fork`](Self::copy_files_to_fork) says.
+    pub(super) async fn copy_artifacts(
+        &self,
+        parent: ThreadId,
+        fork: ThreadId,
+        hashes: std::collections::BTreeSet<String>,
+    ) -> Result<(), AppError> {
+        // A thread with many files copies a few at a time.
         const CONCURRENT_COPIES: usize = 8;
-        let copies = file_refs(events).into_iter().filter_map(|sha256| {
+        let copies = hashes.into_iter().filter_map(|sha256| {
             let key_of = |thread| ArtifactKey::parse(&format!("threads/{thread}/{sha256}"));
             match (key_of(parent), key_of(fork)) {
                 (Ok(from), Ok(to)) => Some((from, to)),

@@ -41,12 +41,14 @@ fn imported() -> Event {
                     name: None,
                     text: "fix <b>it</b>".to_owned(),
                     at: Some("2026-12-14T10:00:00Z".to_owned()),
+                    parts: Vec::new(),
                 },
                 ImportedTurn {
                     role: ImportedRole::Agent,
                     name: Some("coder".to_owned()),
                     text: "done".to_owned(),
                     at: None,
+                    parts: Vec::new(),
                 },
             ],
             omitted: 0,
@@ -114,4 +116,36 @@ fn the_next_message_after_an_import_is_a_valid_stream() {
     ];
     let per_event = project(&log);
     assert_eq!(per_event.len(), 2);
+}
+
+/// A copy into a project (ADR 0139): the person's turns say whose they are and which files they named; the agent's do not.
+#[test]
+fn a_copy_in_a_project_names_the_person_and_their_files() {
+    let mut copy = imported();
+    copy.actor = Actor::user(&UserId::new("p-1"));
+    let EventBody::ThreadImported(data) = &mut copy.body else {
+        unreachable!()
+    };
+    data.source = orch_core::SOURCE_COPY.to_owned();
+    let sha256 = "a".repeat(64);
+    data.turns[0].parts = vec![orch_core::MessagePart::File {
+        sha256: sha256.clone(),
+        size: 6,
+        media_type: "text/plain".to_owned(),
+        filename: Some("a.txt".to_owned()),
+    }];
+    let mut in_project = meta();
+    in_project.project = true;
+    let frames = Projector::new(in_project).apply(&copy, Audience::Viewer);
+    let said: Vec<_> = frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            orch_agui_proto::Event::TextMessageStart(s) => s.base.metadata.clone(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said.len(), 2);
+    assert_eq!(said[0]["vymalo.person"], serde_json::json!("p-1"));
+    assert!(serde_json::to_string(&said[0]).unwrap().contains(&sha256));
+    assert!(!said[1].contains_key("vymalo.person"));
 }

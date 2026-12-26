@@ -16,6 +16,7 @@ use crate::event::{Actor, EventBody};
 use crate::fork::{cut_with_ellipsis, safe_name};
 use crate::gate::{GatePolicy, Job, Snapshot};
 use crate::ids::UserId;
+use crate::parts::MessagePart;
 use crate::thread::ThreadState;
 use crate::transition::{Command, append};
 
@@ -61,13 +62,17 @@ pub struct ImportedTurn {
     /// When the file said it was said (RFC 3339), when it said so in a form that parses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// The files the person sent with it, in a chat copied into a shared project (ADR 0139). A file's import has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<MessagePart>,
 }
 
-/// `data` of a `thread_imported`: the thread began as a conversation read from a file.
+/// `data` of a `thread_imported`: the thread began as a conversation read from a file, or as a copy of a
+/// person's chat in a shared project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadImportedData {
-    /// What kind of file it was: [`SOURCE_EXPORT`].
+    /// What kind of file it was: [`SOURCE_EXPORT`], or [`SOURCE_COPY`](crate::SOURCE_COPY) for a chat.
     pub source: String,
     /// The thread's title: the person's, else the file's, else a fixed one.
     pub title: String,
@@ -82,6 +87,29 @@ pub struct ThreadImportedData {
     /// The file said that its log was cut short when it was exported.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
+}
+
+impl ThreadImportedData {
+    /// The hashes of the files its turns name.
+    pub fn file_hashes(&self) -> impl Iterator<Item = &str> {
+        self.turns
+            .iter()
+            .flat_map(|turn| turn.parts.iter().filter_map(MessagePart::file_sha256))
+    }
+
+    /// The same without what the person said; what agents said stays.
+    #[must_use]
+    pub fn without_words(&self) -> Self {
+        let mut bare = self.clone();
+        bare.title.clear();
+        for turn in &mut bare.turns {
+            if turn.role == ImportedRole::Person {
+                turn.text.clear();
+                turn.parts.clear();
+            }
+        }
+        bare
+    }
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -214,6 +242,7 @@ pub fn read_export(bytes: &[u8]) -> Result<ReadExport, ImportError> {
             name,
             text,
             at,
+            parts: Vec::new(),
         });
     }
     if turns.is_empty() {

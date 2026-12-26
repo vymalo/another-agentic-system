@@ -16,6 +16,7 @@ use orch_core::{
 };
 use orch_ports::{AgentOwner, Clock, Ports, Principal, ThreadStore};
 
+use super::project_copies::CopiedChat;
 use super::projects::{SeenProject, project_id};
 use super::{App, denied_agent};
 use crate::teams::{TeamPresetRefusal, preset_store_error};
@@ -41,6 +42,8 @@ pub(crate) struct ProjectOpening {
     pub(crate) team: Option<TeamFormedData>,
     /// Whom of the project's own a person named.
     pub(crate) with: Option<ProjectChatWith>,
+    /// What it begins with, when it is a copy of a chat.
+    pub(crate) copied: Option<CopiedChat>,
 }
 
 impl ProjectOpening {
@@ -53,6 +56,7 @@ impl ProjectOpening {
             },
             team: None,
             with: None,
+            copied: None,
         }
     }
 }
@@ -270,6 +274,7 @@ impl<P: Ports> App<P> {
                     target: self.lead_target(&preset)?,
                     team: Some(TeamFormedData::from_preset(&preset)),
                     with,
+                    copied: None,
                 })
             }
         }

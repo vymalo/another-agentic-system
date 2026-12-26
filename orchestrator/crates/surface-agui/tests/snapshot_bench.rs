@@ -292,6 +292,7 @@ async fn a_send_and_a_connect_on_a_long_thread() {
         child: None,
         hook: None,
         project: false,
+        line: false,
     };
     let started = Instant::now();
     let mut projector = orch_agui_projection::Projector::new(meta(&record));

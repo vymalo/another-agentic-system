@@ -16,8 +16,8 @@ use orch_core::{
     ThreadState, TransitionError, UserId, may_start_waiting, report,
 };
 use orch_ports::{
-    Clock, IdGen, MainThread, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles, Ports,
-    Principal, ThreadListing, ThreadStore, Topic,
+    Clock, IdGen, MainThread, NewEvent, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles,
+    Ports, Principal, ThreadListing, ThreadStore, Topic,
 };
 
 use super::project_agents::ProjectOpening;
@@ -190,6 +190,24 @@ fn gone_of(project: Option<&Project>, chat: &ProjectChat) -> Vec<ProjectPersonId
         .collect();
     gone.dedup();
     gone
+}
+
+/// The title a chat of a project gets with `events`. It starts empty, so its first message's words are its title only now, as
+/// they are any other thread's from the start. A person's line is not listed and has none.
+pub(super) fn first_title(record: &ThreadRecord, events: &[NewEvent]) -> Option<String> {
+    let chat = matches!(
+        ProjectThreads::parse(&record.owner),
+        Some(ProjectThreads::Everyone(_) | ProjectThreads::OnlyMe(..))
+    );
+    if !chat || !record.title.is_empty() {
+        return None;
+    }
+    events.iter().find_map(|event| match &event.body {
+        EventBody::UserMessage(said) => {
+            Some(orch_core::starting_title(&said.text)).filter(|words| !words.is_empty())
+        }
+        _ => None,
+    })
 }
 
 impl<P: Ports> App<P> {
@@ -793,11 +811,25 @@ impl<P: Ports> App<P> {
             }
         };
         let threads = ProjectThreads::of(project.id, me.id, readers);
-        let mut record = self.open_project_chat(who, threads, me.id, opening).await?;
+        self.open_titled(who, threads, me.id, opening, title).await
+    }
+
+    /// [`open_project_chat`](Self::open_project_chat) under `title`.
+    pub(super) async fn open_titled(
+        &self,
+        who: &Principal,
+        threads: ProjectThreads,
+        person: ProjectPersonId,
+        opening: ProjectOpening,
+        title: Option<String>,
+    ) -> Result<ProjectThread, AppError> {
+        let mut record = self
+            .open_project_chat(who, threads, person, opening)
+            .await?;
         if let Some(title) = title {
             // the person's word, which nothing replaces: logged as a rename is
             let rename = Input::Rename {
-                user: UserId::new(&me.id.to_string()),
+                user: UserId::new(&person.to_string()),
                 title,
             };
             if let ApplyOutcome::Applied { thread, .. } =
@@ -838,6 +870,7 @@ impl<P: Ports> App<P> {
             mut target,
             team,
             with,
+            copied,
         } = opening;
         let access = self.access(who);
         access
@@ -870,22 +903,29 @@ impl<P: Ports> App<P> {
         let mut chat = ProjectChat::new(person);
         chat.with = with;
         job.project = Some(Box::new(chat));
-        let formed = team.map(|formed| {
-            Command::Append(EventDraft {
-                actor: Actor::system(),
-                body: EventBody::TeamFormed(formed),
-            })
+        let id = ThreadId(self.ports.ids().new_id());
+        // the files first: the log is what names them
+        if let Some(copied) = &copied {
+            self.copy_files_into_project(copied, &owner, id).await?;
+        }
+        let formed = team.map(|formed| EventDraft {
+            actor: Actor::system(),
+            body: EventBody::TeamFormed(formed),
         });
+        let began = formed
+            .into_iter()
+            .chain(copied.into_iter().flat_map(|copied| copied.log))
+            .map(Command::Append)
+            .collect();
         let commit = self.build_commit(
             &target,
             ThreadState::Done,
             Some(job),
-            formed.into_iter().collect(),
+            began,
             None,
             None,
             now,
         );
-        let id = ThreadId(self.ports.ids().new_id());
         let line = matches!(threads, ProjectThreads::Line(..));
         let new = NewThreadRecord {
             id,
@@ -1111,6 +1151,8 @@ impl<P: Ports> App<P> {
         let mut theirs = BTreeSet::new();
         let mut others = BTreeSet::new();
         let mut bare = Vec::new();
+        // whether the title is their words; `None` while there is no title
+        let mut titled = None;
         let mut after = 0;
         loop {
             let page = store.list_events(thread, after, LOG_PAGE).await?;
@@ -1118,10 +1160,23 @@ impl<P: Ports> App<P> {
             after = last.seq;
             for event in &page {
                 let mine = event.actor.name == name;
-                if let EventBody::UserMessage(said) = &event.body {
-                    let files = if mine { &mut theirs } else { &mut others };
-                    let named = said.parts.iter().filter_map(|part| part.file_sha256());
-                    files.extend(named.map(str::to_owned));
+                let files = if mine { &mut theirs } else { &mut others };
+                match &event.body {
+                    EventBody::ThreadTitled(new) => {
+                        let theirs = mine && new.source == orch_core::TitledBy::User;
+                        titled = (!new.title.is_empty()).then_some(theirs);
+                    }
+                    EventBody::UserMessage(said) => {
+                        if titled.is_none() && !orch_core::starting_title(&said.text).is_empty() {
+                            titled = Some(mine);
+                        }
+                        let named = said.parts.iter().filter_map(|part| part.file_sha256());
+                        files.extend(named.map(str::to_owned));
+                    }
+                    EventBody::ThreadImported(said) => {
+                        files.extend(said.file_hashes().map(str::to_owned));
+                    }
+                    _ => {}
                 }
                 if mine && let Some(body) = event.body.without_words() {
                     bare.push((event.seq, body));
@@ -1143,8 +1198,17 @@ impl<P: Ports> App<P> {
             return Ok(());
         }
         // last, so that no reading of the log from before it passes for one of now
-        self.apply(thread, Input::WordsErased { person }, None, None, None)
-            .await?;
+        self.apply(
+            thread,
+            Input::WordsErased {
+                person,
+                title: titled == Some(true),
+            },
+            None,
+            None,
+            None,
+        )
+        .await?;
         Ok(())
     }
 

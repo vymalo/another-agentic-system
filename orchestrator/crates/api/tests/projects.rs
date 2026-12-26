@@ -721,20 +721,14 @@ async fn a_person_owns_at_most_twenty_projects() {
         .refused(409, "project_limit");
 }
 
-/// What the later parts build says so, even where projects are on.
+/// The usage is counted by the model gateway, so it is off without one, even where projects are on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn what_is_not_built_is_off() {
+async fn the_usage_is_off_without_a_gateway() {
     let api = start(true).await;
     let (path, _) = api.project().await;
-    let copy = json!({"threadId": "t", "readers": "everyone"});
-    for (method, at, body) in [
-        ("GET", "/usage", None),
-        ("POST", "/threads/copy", Some(copy)),
-    ] {
-        api.ask("ana", method, &format!("{path}{at}"), body)
-            .await
-            .refused(404, "projects_off");
-    }
+    api.ask("ana", "GET", &format!("{path}/usage"), None)
+        .await
+        .refused(404, "projects_off");
 }
 
 /// What the payer of the project at `path` holds for ana, in January 2027.

@@ -43,6 +43,7 @@ mod pick;
 mod pricing;
 mod project;
 mod project_chat;
+mod project_copy;
 mod project_line;
 pub mod prompt;
 mod prompt_signature;
@@ -237,6 +238,10 @@ pub use project_chat::{
     MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectChatWith,
     ProjectReaders, ProjectThreads, WAITING_FOR, WaitingMessage, WaitingOutcome,
 };
+pub use project_copy::{
+    MAX_COPIED_BYTES, MAX_COPIED_TURNS, SOURCE_COPY, copied_artifacts, copied_person_files,
+    copied_until, copy_into_project,
+};
 pub use project_line::{
     DraftPlace, LineChat, MAX_LINE_CHATS, MAX_LISTED_PROPOSALS, MAX_PLACE_TITLE_CHARS,
     MAX_PLACE_WHY_CHARS, MAX_PROPOSAL_PLACES, MAX_PROPOSAL_TEXT_BYTES, ProjectPlace,
@@ -331,7 +336,7 @@ pub use thread_tools::{
 pub use title::{
     MAX_MODEL_TITLE_CHARS, MAX_TITLE_ASKS, MAX_TITLE_CHARS, ThreadTitledData, TitleError,
     TitleLanguageError, TitleLedger, TitleSource, TitledBy, check_title, check_title_language,
-    clean_title, title_prompt, title_retry_prompt,
+    clean_title, starting_title, title_prompt, title_retry_prompt,
 };
 pub use tools::{
     AttachedServer, MAX_ATTACHED_SERVERS, MAX_SERVER_ID_BYTES, ToolsData, ToolsError, attached_by,

@@ -895,6 +895,8 @@ pub enum Input {
     WordsErased {
         /// Who, in the project.
         person: crate::ProjectPersonId,
+        /// The chat's title is their words too, so it goes.
+        title: bool,
     },
     /// A running job reached the person's token allowance, read at a safe point (between two model calls)
     /// by the dispatcher. The job is stopped as the person's Stop stops it: the reason is logged, and the
@@ -2788,9 +2790,13 @@ fn decide(
         Input::NextWaiting { gone, now, held } => {
             Ok(project_turns::next_waiting(state, job, gone, *now, *held))
         }
-        Input::WordsErased { person } => {
+        Input::WordsErased { person, title } => {
             project_turns::words_erased(state, job, *person);
-            Ok((state, vec![]))
+            if !*title {
+                return Ok((state, vec![]));
+            }
+            job.title.cleared();
+            Ok((state, vec![Command::SetTitle(String::new())]))
         }
         Input::LimitStopped(facts) => match state {
             // Stopped as the person's Stop stops it: the task is asked to cancel, and the thread ends

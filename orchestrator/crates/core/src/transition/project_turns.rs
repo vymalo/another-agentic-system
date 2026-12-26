@@ -645,11 +645,25 @@ mod tests {
         s.state = ThreadState::Done;
         s.job.task = Some("words".to_owned());
         s.job.signed_prompt = Some(crate::SignedPrompt::new("s".to_owned(), "a".repeat(43)));
-        let (kept, _) = transition(&s, &Input::WordsErased { person: BEN }).unwrap();
+        let (kept, _) = transition(
+            &s,
+            &Input::WordsErased {
+                person: BEN,
+                title: false,
+            },
+        )
+        .unwrap();
         assert_eq!(kept.job.task.as_deref(), Some("words"), "Ann asked that");
         let project = kept.job.project.as_ref().unwrap();
         assert_eq!((project.erased, project.waiting.len()), (1, 0));
-        let (s, cmds) = transition(&kept, &Input::WordsErased { person: ANN }).unwrap();
+        let (s, cmds) = transition(
+            &kept,
+            &Input::WordsErased {
+                person: ANN,
+                title: false,
+            },
+        )
+        .unwrap();
         assert!(cmds.is_empty() && s.job.task.is_none() && s.job.signed_prompt.is_none());
         assert_eq!(s.job.project.unwrap().erased, 2);
     }

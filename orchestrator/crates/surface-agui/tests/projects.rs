@@ -864,3 +864,52 @@ async fn an_owner_who_erases_their_account_has_the_agents_forget_their_project()
         .unwrap();
     assert_eq!(class.forgot().len(), 1);
 }
+
+/// A chat of a project starts empty. Its first message's words are its title for everybody, as in any chat, and they go with
+/// their writer's account.
+#[tokio::test]
+async fn a_chat_nobody_named_has_the_first_words_said_in_it() {
+    let role = Role::new("user");
+    let mut grant = RoleGrant::user();
+    grant.permissions.insert(Permission::AccountDelete);
+    let policy = Policy::new([(role.clone(), grant)].into(), Some(role)).unwrap();
+    let class = Class::on(Harness::start_with_policy(policy).await).await;
+    let body = json!({"readers": "everyone"});
+    let made = class.call(BOB, "POST", "/threads", Some(body)).await.json();
+    assert_eq!(made["title"], Value::Null);
+    let chat = made["id"].as_str().unwrap();
+    let said = class.says(BOB, chat, 1, "echo our trip\nto the sea").await;
+    let frames = said.all().await;
+    let snapshot = frames.iter().rev().find(|f| f.kind() == "STATE_SNAPSHOT");
+    let thread = &snapshot.unwrap().event["snapshot"]["thread"];
+    assert_eq!(thread["title"], "echo our trip");
+    let _ = class
+        .says(ALICE, chat, 2, "echo and the bus?")
+        .await
+        .all()
+        .await;
+    assert_eq!(class.listed(ALICE).await[0]["title"], "echo our trip");
+
+    let bob = Principal::of(UserId::new(BOB));
+    class.h.app.erase_account(&bob, BOB, BOB).await.unwrap();
+    assert_eq!(class.listed(ALICE).await[0]["title"], Value::Null);
+    let _ = class
+        .says(ALICE, chat, 3, "echo who comes along?")
+        .await
+        .all()
+        .await;
+    assert_eq!(
+        class.listed(ALICE).await[0]["title"],
+        "echo who comes along?"
+    );
+
+    // a line is not a chat of the list, and is named by the app
+    let line = class.call(CLEO, "POST", "/line", None).await.json();
+    let line = line["threadId"].as_str().unwrap();
+    class
+        .says(CLEO, line, 1, "echo where is it?")
+        .await
+        .all()
+        .await;
+    assert_eq!(class.h.thread(CLEO, line).await["title"], "");
+}

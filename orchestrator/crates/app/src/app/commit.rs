@@ -658,6 +658,9 @@ impl<P: Ports> App<P> {
                 now,
             );
             stamp_hook(&mut commit, hook.as_ref());
+            if commit.title.is_none() {
+                commit.title = super::project_chats::first_title(&record, &commit.events);
+            }
             commit.lease = lease.cloned();
             commit.inbox = inbox.cloned();
             commit.finishes_outbox = finishes.clone();
