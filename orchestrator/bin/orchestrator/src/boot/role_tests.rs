@@ -362,6 +362,7 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
     on.set_my_memory_grant(&ana, "plain", true, true)
         .await
         .unwrap();
+    on.set_my_learning(&ana, Default::default()).await.unwrap();
     on.create_invitation(&operator, key).await.unwrap();
     on.assign_profile(&operator, key, "free").await.unwrap();
     on.create_api_key(
