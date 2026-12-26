@@ -27,6 +27,8 @@
 //! A server that takes **the person's stamp** (`toolServers[].personStamp`) is sent the headers of
 //! `stamp.rs` instead of a credential, on every request, or nothing at all.
 //!
+//! [`HttpProjectDocuments`] tells the same server that a shared project is gone.
+//!
 //! # Servers people name
 //!
 //! [`McpToolClient::guarded`] is the client for a server a person typed, a stranger's URL
@@ -91,6 +93,7 @@
 //! guarded client and for the deployment's.
 
 mod peer;
+mod project_documents;
 mod sign;
 mod stamp;
 mod wire;
@@ -108,6 +111,7 @@ use orch_ports::{
     judge_lookup,
 };
 pub use orch_ports::{HostLookup, LookupFuture};
+pub use project_documents::HttpProjectDocuments;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::model::{

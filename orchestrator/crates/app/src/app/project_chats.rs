@@ -120,6 +120,15 @@ impl ProjectThread {
     }
 }
 
+/// Whose words an agent of a shared project works on, for a server that keeps something of the project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRun {
+    /// The project.
+    pub project: ProjectId,
+    /// The person who asked, in the project now.
+    pub person: UserId,
+}
+
 /// One page of a project's chats, newest first.
 #[derive(Debug, Clone, Default)]
 pub struct ProjectThreadPage {
@@ -553,6 +562,57 @@ impl<P: Ports> App<P> {
                     .and_then(|p| p.user)
             })
             .unwrap_or_else(|| thread.owner.clone()))
+    }
+
+    /// For whom an agent works in `thread`, a chat of a shared project or a helper session of one, as the project is now.
+    /// `None` when that is nobody who may read what the project keeps: the person who asked has left, the project closes, or
+    /// `thread` is a person's line or no project's.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn project_run(&self, thread: &ThreadRecord) -> Result<Option<ProjectRun>, AppError> {
+        let (Some(threads), Some(projects)) = (
+            ProjectThreads::parse(&thread.owner),
+            self.cfg.projects.as_ref(),
+        ) else {
+            return Ok(None);
+        };
+        if matches!(threads, ProjectThreads::Line(..)) {
+            return Ok(None);
+        }
+        let Some(asker) = self.asker_of(thread).await? else {
+            return Ok(None);
+        };
+        let project = projects.find(threads.project()).await?;
+        Ok(project
+            .filter(|project| !project.closing)
+            .and_then(|project| {
+                let person = present(&project, asker).ok()?.user.clone()?;
+                Some(ProjectRun {
+                    project: project.id,
+                    person,
+                })
+            }))
+    }
+
+    /// Who asked in the chat `thread`, or in the chat a helper session of it came from.
+    async fn asker_of(&self, thread: &ThreadRecord) -> Result<Option<ProjectPersonId>, AppError> {
+        let mut seen = BTreeSet::from([thread.id]);
+        let mut next = Cow::Borrowed(thread);
+        loop {
+            if let Some(chat) = &next.job.project {
+                return Ok(Some(chat.asker));
+            }
+            let Some(of) = &next.child_of else {
+                return Ok(None);
+            };
+            // The parent is one of the same project's, or it says nothing about this one.
+            let parent = self.ports.store().get_thread(None, of.thread).await?;
+            match parent.filter(|p| p.owner == thread.owner && seen.insert(p.id)) {
+                Some(parent) => next = Cow::Owned(parent),
+                None => return Ok(None),
+            }
+        }
     }
 
     /// Whether the deployment has shared projects.

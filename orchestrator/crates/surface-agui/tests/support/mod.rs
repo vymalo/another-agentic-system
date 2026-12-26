@@ -310,6 +310,8 @@ pub struct Harness {
     pub registry: MemoryRegistry,
     /// The shared projects (ADR 0139).
     pub projects: orch_ports::memory::MemoryProjectStore,
+    /// Their documents.
+    pub project_documents: orch_ports::memory::MemoryProjectDocuments,
     pub app: Arc<App<Ports>>,
     server: JoinHandle<()>,
     dispatcher: JoinHandle<()>,
@@ -537,6 +539,7 @@ impl Harness {
         }
         let registry = MemoryRegistry::new();
         let projects = orch_ports::memory::MemoryProjectStore::new();
+        let project_documents = orch_ports::memory::MemoryProjectDocuments::new();
         let app = Arc::new(
             App::new(
                 PortSet {
@@ -562,7 +565,10 @@ impl Harness {
                     account_erase: Some(
                         orch_app::AccountEraseSettings::new(30, "", &[7; 32]).unwrap(),
                     ),
-                    projects: Some(orch_app::Projects::new(projects.clone())),
+                    projects: Some(
+                        orch_app::Projects::new(projects.clone())
+                            .with_documents(project_documents.clone()),
+                    ),
                     // the servers a run may attach to the thread it creates (ADR 0024); `repos` is
                     // the coder's only
                     tool_servers: vec![
@@ -606,6 +612,7 @@ impl Harness {
             store,
             registry,
             projects,
+            project_documents,
             app,
             server,
             dispatcher,

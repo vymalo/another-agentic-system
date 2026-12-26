@@ -312,10 +312,11 @@ impl<P: Ports> App<P> {
         .await
     }
 
-    /// `deleteProject`: everything of it goes. A blocked owner may.
+    /// `deleteProject`: everything of it goes, its documents too. A blocked owner may.
     ///
     /// # Errors
-    /// Those of [`Project::check_delete`] and [`App::list_projects`].
+    /// Those of [`Project::check_delete`] and [`App::list_projects`], and [`AppError::Store`] when the server of its documents
+    /// does not answer: the project stays, closed, and the delete is asked for again.
     pub async fn delete_project(
         &self,
         who: &Principal,
@@ -342,6 +343,7 @@ impl<P: Ports> App<P> {
             )
             .await?;
         self.erase_project_threads(&closing).await?;
+        projects.erase_documents(id).await?;
         projects
             .change(id, Box::new(|_| Ok(ProjectFate::Delete)))
             .await?;
@@ -803,6 +805,7 @@ impl<P: Ports> App<P> {
                 )
                 .await?;
             self.erase_project_threads(&closing).await?;
+            projects.erase_documents(closing.id).await?;
             return Ok(Some(closing));
         }
         let (person, user) = (me.id, owner.clone());

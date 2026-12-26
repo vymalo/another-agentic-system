@@ -7,8 +7,8 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use orch_core::{Project, ProjectId, ProjectRefusal, UserId};
 use orch_ports::{
-    KeyDigest, PersonSpend, ProjectChange, ProjectPayer, ProjectPayerError, ProjectStore,
-    SpendQuery, StoreError,
+    KeyDigest, PersonSpend, ProjectChange, ProjectDocuments, ProjectPayer, ProjectPayerError,
+    ProjectStore, SpendQuery, StoreError,
 };
 
 use crate::error::AppError;
@@ -103,11 +103,23 @@ impl<P: ProjectPayer> Payer for P {
     }
 }
 
+/// [`ProjectDocuments`], erased once.
+trait Documents: Send + Sync {
+    fn erase(&self, project: ProjectId) -> Answer<'_, ()>;
+}
+
+impl<D: ProjectDocuments> Documents for D {
+    fn erase(&self, project: ProjectId) -> Answer<'_, ()> {
+        Box::pin(ProjectDocuments::erase(self, project))
+    }
+}
+
 /// The shared projects of a deployment. Cheap to clone.
 #[derive(Clone)]
 pub struct Projects {
     rows: Arc<dyn Rows>,
     payer: Option<Arc<dyn Payer>>,
+    documents: Option<Arc<dyn Documents>>,
 }
 
 impl fmt::Debug for Projects {
@@ -122,6 +134,22 @@ impl Projects {
         Projects {
             rows: Arc::new(store),
             payer: None,
+            documents: None,
+        }
+    }
+
+    /// The same projects, whose documents `documents` keeps. Without it a project has none, and none are erased with it.
+    #[must_use]
+    pub fn with_documents<D: ProjectDocuments>(mut self, documents: D) -> Self {
+        self.documents = Some(Arc::new(documents));
+        self
+    }
+
+    /// Deletes the documents of a project that is closed, so that nobody adds one after.
+    pub(crate) async fn erase_documents(&self, project: ProjectId) -> Result<(), AppError> {
+        match &self.documents {
+            Some(documents) => Ok(documents.erase(project).await?),
+            None => Ok(()),
         }
     }
 

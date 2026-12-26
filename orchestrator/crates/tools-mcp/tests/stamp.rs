@@ -4,10 +4,10 @@
 
 use std::time::Duration;
 
-use orch_core::{AgentId, ThreadId, UserId};
+use orch_core::{AgentId, ProjectId, ThreadId, UserId};
 use orch_ports::{
-    EgressPolicy, STAMP_HEADERS, ToolCall, ToolSecret, ToolServerClient, ToolServerEndpoint,
-    ToolServerError, ToolSigning,
+    EgressPolicy, PROJECT_HEADER, STAMP_HEADERS, ToolCall, ToolSecret, ToolServerClient,
+    ToolServerEndpoint, ToolServerError, ToolSigning,
 };
 use orch_testsupport::{FakeToolServer, FakeToolServerOptions};
 use orch_tools_mcp::McpToolClient;
@@ -48,6 +48,7 @@ async fn every_request_carries_the_whole_stamp_and_no_credential() {
             let times = request.headers.iter().filter(|(n, _)| n.as_str() == name);
             assert_eq!(times.count(), 1, "{name}");
         }
+        assert_eq!(request.header(PROJECT_HEADER), None);
     }
 }
 
@@ -145,4 +146,28 @@ async fn a_server_a_person_named_is_never_told_who_they_are() {
         "{error:?}"
     );
     assert_eq!(server.seen().len(), before);
+}
+
+#[tokio::test]
+async fn a_call_in_a_projects_chat_says_which_project_and_a_configured_header_cannot() {
+    let server = FakeToolServer::spawn(FakeToolServerOptions::default()).await;
+    let client = McpToolClient::new().unwrap();
+    let project: ProjectId = ProjectId(uuid::Uuid::from_u128(7));
+    client
+        .list_tools(&for_ann(&server).with_acting_project(project))
+        .await
+        .unwrap();
+    let seen = server.seen();
+    assert!(!seen.is_empty());
+    for request in &seen {
+        assert_eq!(
+            request.header(PROJECT_HEADER),
+            Some(project.to_string().as_str())
+        );
+        assert_eq!(request.header("x-edge-sub"), Some("ann-7"));
+    }
+    let twice = for_ann(&server).with_header("X-Edge-Project", ToolSecret::new("other"));
+    let refused = client.list_tools(&twice).await.unwrap_err();
+    assert!(matches!(refused, ToolServerError::Misconfigured(_)));
+    assert_eq!(server.seen().len(), seen.len());
 }

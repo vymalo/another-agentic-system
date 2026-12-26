@@ -569,6 +569,7 @@ async fn an_erased_person_leaves_no_words_and_a_deleted_project_no_chats() {
     class.names_files(BOB, id, &files).await;
     class.names_files(ALICE, id, &files[1..]).await;
 
+    class.h.project_documents.add(class.id, "plan.pdf");
     let bob = Principal::of(UserId::new(BOB));
     class.h.app.erase_account(&bob, BOB, BOB).await.unwrap();
     let events = class.h.events(ALICE, &shared).await;
@@ -608,6 +609,8 @@ async fn an_erased_person_leaves_no_words_and_a_deleted_project_no_chats() {
     let own = own.parse().unwrap();
     use orch_ports::ThreadStore;
     assert!(class.h.store.get_thread(None, own).await.unwrap().is_none());
+    // what a person added to the project stays the project's
+    assert_eq!(class.h.project_documents.names(class.id), ["plan.pdf"]);
 
     let deleted = class
         .call(ALICE, "DELETE", "?confirm=Class%204b", None)
@@ -896,4 +899,49 @@ async fn a_service_is_told_who_may_use_a_chat_and_whose_statement_stands() {
     );
     class.change(|p| p.closing = true).await;
     assert_eq!(class.access(&project, &shared, BOB).await.0, 404);
+}
+
+/// Documents that cannot be erased keep the project, closed, until the delete is asked for again.
+#[tokio::test]
+async fn a_project_goes_only_with_its_documents() {
+    let class = Class::start().await;
+    let documents = &class.h.project_documents;
+    documents.add(class.id, "plan.pdf");
+    documents.set_unavailable(true);
+    let delete = "?confirm=Class%204b";
+    let away = class.call(ALICE, "DELETE", delete, None).await;
+    assert_eq!(away.status, 503);
+    let project = ProjectStore::find(&class.h.projects, class.id).await;
+    assert!(project.unwrap().unwrap().closing);
+    assert_eq!(documents.names(class.id), ["plan.pdf"]);
+
+    documents.set_unavailable(false);
+    assert!(class.call(ALICE, "DELETE", delete, None).await.status < 300);
+    assert!(documents.names(class.id).is_empty());
+    let project = ProjectStore::find(&class.h.projects, class.id).await;
+    assert!(project.unwrap().is_none());
+}
+
+/// The account of an owner goes with the documents of their projects, or not yet.
+#[tokio::test]
+async fn an_owners_account_goes_only_with_their_projects_documents() {
+    let role = Role::new("user");
+    let mut grant = RoleGrant::user();
+    grant.permissions.insert(Permission::AccountDelete);
+    let policy = Policy::new([(role.clone(), grant)].into(), Some(role)).unwrap();
+    let class = Class::on(Harness::start_with_policy(policy).await).await;
+    let documents = &class.h.project_documents;
+    documents.add(class.id, "plan.pdf");
+    documents.set_unavailable(true);
+    let alice = Principal::of(UserId::new(ALICE));
+    let app = &class.h.app;
+    assert!(app.erase_account(&alice, ALICE, ALICE).await.is_err());
+    let project = ProjectStore::find(&class.h.projects, class.id).await;
+    assert!(project.unwrap().is_some());
+
+    documents.set_unavailable(false);
+    app.erase_account(&alice, ALICE, ALICE).await.unwrap();
+    assert!(documents.names(class.id).is_empty());
+    let project = ProjectStore::find(&class.h.projects, class.id).await;
+    assert!(project.unwrap().is_none());
 }

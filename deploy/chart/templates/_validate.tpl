@@ -750,6 +750,17 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.projects.gateway needs auth.userClaim: sub: the gateway names the owner by it" -}}
 {{- end -}}
 {{- end -}}
+{{- with .Values.orchestrator.projects.documentsEraseUrl -}}
+{{- if not $.Values.orchestrator.projects.enabled -}}
+{{- fail "orchestrator.projects.documentsEraseUrl needs orchestrator.projects.enabled: without it there is no project" -}}
+{{- end -}}
+{{- if not $.Values.orchestrator.toolServers.documents.enabled -}}
+{{- fail "orchestrator.projects.documentsEraseUrl needs orchestrator.toolServers.documents.enabled: that server keeps the documents" -}}
+{{- end -}}
+{{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString .)) -}}
+{{- fail "orchestrator.projects.documentsEraseUrl must be an http(s) URL with a host and no user name, password, query or fragment" -}}
+{{- end -}}
+{{- end -}}
 {{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
 {{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
 {{- end -}}
@@ -2043,8 +2054,8 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (include "agentic.authEdge" .) -}}
 {{- fail "orchestrator.toolServers.documents needs auth.mode edge or jwt_or_edge: the stamp it sends names a person as the edge does" -}}
 {{- end -}}
-{{- if not (has "documents" (toStrings (default list (default dict .Values.orchestrator.cloudAgents).toolServers))) -}}
-{{- fail "orchestrator.toolServers.documents needs orchestrator.cloudAgents.toolServers to list `documents`: only a cloud agent has an address there" -}}
+{{- if not (or .Values.orchestrator.projects.documentsEraseUrl (has "documents" (toStrings (default list (default dict .Values.orchestrator.cloudAgents).toolServers)))) -}}
+{{- fail "orchestrator.toolServers.documents needs orchestrator.cloudAgents.toolServers to list `documents`, or orchestrator.projects.documentsEraseUrl: only a cloud agent and a project have an address there" -}}
 {{- end -}}
 {{- range $key := list "agents" "defaultFor" "bearer" -}}
 {{- if hasKey $docs $key -}}{{- fail (printf "orchestrator.toolServers.documents.%s: the server takes the person's stamp and belongs to the cloud agents that name it, remove it" $key) -}}{{- end -}}

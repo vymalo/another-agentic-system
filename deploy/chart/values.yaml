@@ -778,6 +778,9 @@ orchestrator:
   projects:
     enabled: false
     gateway: {}
+    # The projects' documents, on the server `toolServers.documents` (below), which a project's agents then read too. This is where that server
+    # erases a deleted project, e.g. http://another-knowledge.<namespace>.svc:8310/projects. EMPTY: a project has no documents.
+    documentsEraseUrl: ""
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:
@@ -872,7 +875,7 @@ orchestrator:
       protocol: ""
     # A server of people's documents on the cluster's network that reads the edge's stamp (ADR 0138, `personStamp`;
     # docs/api/config/tools/tool-servers-person-stamp.md). Each cloud agent reads its own address under `url`, so it needs
-    # `cloudAgents.toolServers: [documents]` and `auth.mode: edge` or `jwt_or_edge`. WHOEVER REACHES IT CAN WRITE A STAMP: its own
+    # `cloudAgents.toolServers: [documents]` (or `projects.documentsEraseUrl`) and `auth.mode: edge` or `jwt_or_edge`. WHOEVER REACHES IT CAN WRITE A STAMP: its own
     # NetworkPolicy must admit this release's orchestrator and the platform's edge alone, before this is turned on.
     documents:
       enabled: false

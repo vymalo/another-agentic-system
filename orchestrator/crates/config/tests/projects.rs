@@ -113,3 +113,72 @@ fn a_gateways_mistakes_are_named_by_their_key() {
         );
     }
 }
+
+const DOCUMENTS: &str = "\
+version: 1
+database:
+  url: { env: DATABASE_URL }
+agents:
+  file: agents.yaml
+auth:
+  mode: edge
+toolServers:
+  - { id: documents, name: Documents, url: 'http://documents:8310/mcp', personStamp: true }
+  - { id: web, name: Web, url: 'http://web:8000/mcp' }
+projects:
+  documents: { server: documents, eraseUrl: 'http://documents:8310/projects' }
+";
+
+#[test]
+fn a_projects_documents_are_on_a_server_that_takes_the_persons_stamp() {
+    // no cloud agent has to name the server: the agents of a project read it
+    let valid = load(DOCUMENTS, &env()).unwrap();
+    let documents = valid.config.projects.unwrap().documents.unwrap();
+    assert_eq!(documents.server, "documents");
+    assert_eq!(documents.erase_url, "http://documents:8310/projects");
+    // without the projects that server is nobody's
+    let alone = DOCUMENTS.split("projects:\n").next().unwrap();
+    assert!(load(alone, &env()).is_err());
+}
+
+#[test]
+fn documents_that_nobody_could_read_or_erase_are_refused() {
+    for (from, to, key) in [
+        (
+            "{ server: documents",
+            "{ server: web",
+            "projects.documents.server",
+        ),
+        (
+            "{ server: documents",
+            "{ server: other",
+            "projects.documents.server",
+        ),
+        (
+            "'http://documents:8310/projects'",
+            "'documents:8310'",
+            "projects.documents.eraseUrl",
+        ),
+        (
+            "'http://documents:8310/projects'",
+            "'http://u:p@documents:8310/projects'",
+            "projects.documents.eraseUrl",
+        ),
+        (
+            "'http://documents:8310/projects'",
+            "'http://documents:8310/projects?all=1'",
+            "projects.documents.eraseUrl",
+        ),
+        (
+            ", eraseUrl: 'http://documents:8310/projects'",
+            "",
+            "projects.documents",
+        ),
+    ] {
+        let errors = lines(load(&DOCUMENTS.replace(from, to), &env()));
+        assert!(
+            errors.iter().any(|l| l.contains(key)),
+            "{to} should be refused naming {key}: {errors:?}"
+        );
+    }
+}

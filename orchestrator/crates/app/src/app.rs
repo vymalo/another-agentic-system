@@ -125,7 +125,7 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
-pub use project_chats::{ProjectThread, ProjectThreadPage};
+pub use project_chats::{ProjectRun, ProjectThread, ProjectThreadPage};
 pub use project_statement::ProjectAccess;
 pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectUsage, SeenProject};
 pub(crate) use proof::refuses_started_agent;

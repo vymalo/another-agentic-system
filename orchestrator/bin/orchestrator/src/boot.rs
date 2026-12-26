@@ -446,6 +446,11 @@ fn with_relay<P: orch_ports::Ports>(
     let client = orch_tools_mcp::McpToolClient::new().map_err(|e| invalid(e.to_string()))?;
     let mut relay = orch_surface_thread_tools::RelayTools::new(Arc::clone(app), client, servers)
         .map_err(|e| invalid(e.to_string()))?;
+    if let Some(documents) = cfg.projects.as_ref().and_then(|p| p.section.documents.as_ref()) {
+        relay = relay
+            .with_project_documents(&documents.server)
+            .map_err(|e| invalid(e.to_string()))?;
+    }
     if people {
         // a person's URL is a stranger's: the client judges the URL and the address of every
         // connection, with the policy the bundle exposes (the broker's own)
@@ -636,11 +641,40 @@ fn signup_hook(
     })
 }
 
-/// The shared projects, over the thread store's own pool.
-fn projects(store: &PgStore) -> orch_app::Projects {
-    orch_app::Projects::new(orch_store_postgres::PgProjects::from_pool(
+/// The shared projects, over the thread store's own pool, with the server that keeps their documents when the file names one.
+fn projects(cfg: &Config, store: &PgStore) -> Result<orch_app::Projects, ConfigError> {
+    let projects = orch_app::Projects::new(orch_store_postgres::PgProjects::from_pool(
         store.pool().clone(),
-    ))
+    ));
+    match cfg.projects.as_ref().and_then(|p| p.section.documents.as_ref()) {
+        Some(documents) => with_documents(projects, &documents.erase_url),
+        None => Ok(projects),
+    }
+}
+
+#[cfg(feature = "tool-relay")]
+fn with_documents(
+    projects: orch_app::Projects,
+    erase_url: &str,
+) -> Result<orch_app::Projects, ConfigError> {
+    let documents =
+        orch_tools_mcp::HttpProjectDocuments::new(erase_url).map_err(|e| ConfigError::Invalid {
+            var: "projects.documents",
+            reason: e.to_string(),
+        })?;
+    Ok(projects.with_documents(documents))
+}
+
+/// No agent could read them and nothing could erase them, so the process does not start.
+#[cfg(not(feature = "tool-relay"))]
+fn with_documents(
+    _projects: orch_app::Projects,
+    _erase_url: &str,
+) -> Result<orch_app::Projects, ConfigError> {
+    Err(ConfigError::Invalid {
+        var: "projects.documents",
+        reason: "this build has no relay (Cargo feature `tool-relay`)".to_owned(),
+    })
 }
 
 /// Who may use a shared Kombi, over the thread store's own pool.
@@ -684,10 +718,12 @@ fn app_config_of(
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
         orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
         kombi_sharing(store),
-        projects(store),
+        projects(cfg, store)?,
     ));
     // Shared projects (ADR 0139): present only when the file has a `projects` section.
-    app_config.projects = cfg.projects.as_ref().map(|_| projects(store));
+    if cfg.projects.is_some() {
+        app_config.projects = Some(projects(cfg, store)?);
+    }
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
     // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.

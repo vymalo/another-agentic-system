@@ -1020,6 +1020,7 @@ impl Checker<'_> {
         self.tool_servers(&cfg.tool_servers);
         self.stamped_tool_servers(cfg);
         self.per_agent_tool_servers(cfg);
+        self.project_documents(cfg);
         self.auth(cfg);
     }
 
@@ -1387,12 +1388,39 @@ impl Checker<'_> {
                 .cloud_agents
                 .as_ref()
                 .is_some_and(|section| section.tool_servers.contains(&server.id))
+                && project_documents_of(cfg).is_none_or(|documents| documents.server != server.id)
             {
                 self.invalid(
                     &here,
                     "the server is not in cloudAgents.toolServers, so no agent could name it",
                 );
             }
+        }
+    }
+
+    /// `projects.documents`: a server that is told the person and the project, and where it erases one.
+    fn project_documents(&mut self, cfg: &Config) {
+        let Some(documents) = project_documents_of(cfg) else {
+            return;
+        };
+        if !cfg
+            .tool_servers
+            .iter()
+            .any(|server| server.id == documents.server && server.person_stamp)
+        {
+            self.invalid(
+                "projects.documents.server",
+                "is not the id of a server in toolServers with personStamp: it must know who asks",
+            );
+        }
+        if !is_plain_http_url(&documents.erase_url)
+            || Url::parse(&documents.erase_url)
+                .is_ok_and(|u| u.query().is_some() || u.fragment().is_some())
+        {
+            self.invalid(
+                "projects.documents.eraseUrl",
+                "expected an absolute http:// or https:// URL with a host and no user name, password, query or fragment",
+            );
         }
     }
 
@@ -5332,6 +5360,11 @@ fn is_cluster_local_url(raw: &str) -> bool {
         Some(Host::Ipv6(a)) => a.is_loopback(),
         None => false,
     }
+}
+
+/// The documents of shared projects, when the file has some.
+fn project_documents_of(cfg: &Config) -> Option<&crate::ProjectDocuments> {
+    cfg.projects.as_ref()?.documents.as_ref()
 }
 
 fn is_plain_http_url(raw: &str) -> bool {
