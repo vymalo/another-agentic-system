@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.59.0](https://github.com/vymalo/another-agentic-system/compare/v0.58.1...v0.59.0) (2026-12-26)
+
+
+### Features
+
+* **chart:** switch shared projects on by a value ([#1359](https://github.com/vymalo/another-agentic-system/issues/1359)) ([b8c2a66](https://github.com/vymalo/another-agentic-system/commit/b8c2a6673b1c4d25d8a368dc7003c73477523be6))
+* **chart:** turn a person's memory and the MCP server on ([#1373](https://github.com/vymalo/another-agentic-system/issues/1373)) ([2c20d75](https://github.com/vymalo/another-agentic-system/commit/2c20d75cd60bc668a1a0716939b0f0d80911d06f))
+* **mcp:** a key reads a project's and a chat's memory, and lessons ([#1371](https://github.com/vymalo/another-agentic-system/issues/1371)) ([a1bc00e](https://github.com/vymalo/another-agentic-system/commit/a1bc00e9eac6080a0a36dcae6865dfee1a140c4c))
+* **memory:** a person says where agents learn ([#1369](https://github.com/vymalo/another-agentic-system/issues/1369)) ([0c7d254](https://github.com/vymalo/another-agentic-system/commit/0c7d254d7eb9486435692190111ebd6c40244281))
+* **memory:** let an agent read, save and forget the person's notes ([#1349](https://github.com/vymalo/another-agentic-system/issues/1349)) ([5f78623](https://github.com/vymalo/another-agentic-system/commit/5f78623eeef331ce4d4acb3ddd29894556433255))
+* **memory:** list and delete what agents learned ([#1368](https://github.com/vymalo/another-agentic-system/issues/1368)) ([79b457f](https://github.com/vymalo/another-agentic-system/commit/79b457f96ae34b1ff23dd5be0fb70960e659111e))
+* **projects:** a project's agents and teams ([#1370](https://github.com/vymalo/another-agentic-system/issues/1370)) ([f5c22fa](https://github.com/vymalo/another-agentic-system/commit/f5c22fa77572419b017ec73b8caf1a8373426649))
+* **projects:** copy a chat of one's own into a project ([#1374](https://github.com/vymalo/another-agentic-system/issues/1374)) ([7f3d0ee](https://github.com/vymalo/another-agentic-system/commit/7f3d0ee6ddf8bacdf15f2df449bdf10f260e180a))
+* **projects:** give a project its own memory ([#1367](https://github.com/vymalo/another-agentic-system/issues/1367)) ([c56ec49](https://github.com/vymalo/another-agentic-system/commit/c56ec49531f84aae8e67f9efdb7fcd0b13f351b0))
+* **projects:** give a shared project its documents ([#1366](https://github.com/vymalo/another-agentic-system/issues/1366)) ([6796062](https://github.com/vymalo/another-agentic-system/commit/67960620c927eac984687897cf73486abeb10901))
+* **projects:** send the owner's statement with every run ([#1358](https://github.com/vymalo/another-agentic-system/issues/1358)) ([d606632](https://github.com/vymalo/another-agentic-system/commit/d606632eeabccd3e05a18883e1b7ba4533d0ae45))
+* **projects:** several people share one chat ([#1357](https://github.com/vymalo/another-agentic-system/issues/1357)) ([21d62bc](https://github.com/vymalo/another-agentic-system/commit/21d62bc7554a99a4ea80c79a276cd5bde5437dc5))
+* **projects:** show what each person used, and check a pledge before it is kept ([#1356](https://github.com/vymalo/another-agentic-system/issues/1356)) ([164ff9e](https://github.com/vymalo/another-agentic-system/commit/164ff9e8b3a489ff7da8ba158f45f11f6e341a30))
+* **projects:** the line finds the right chat and suggests it ([#1365](https://github.com/vymalo/another-agentic-system/issues/1365)) ([8d5624b](https://github.com/vymalo/another-agentic-system/commit/8d5624b7eb77f6887ee5673d44772bd209d2ffd7))
+
+
+### Bug Fixes
+
+* **app:** start a chat's title with plain words ([#1372](https://github.com/vymalo/another-agentic-system/issues/1372)) ([a94bc6a](https://github.com/vymalo/another-agentic-system/commit/a94bc6a14acc6b5d0664faabd05f923d477932d0))
+* **dev:** expect the two memory tools in the mcp scenario ([#1363](https://github.com/vymalo/another-agentic-system/issues/1363)) ([f0cc953](https://github.com/vymalo/another-agentic-system/commit/f0cc9539e4606da9cf7c6d00c14d0089c8e9d44f))
+* **projects:** go on when a project's limit is raised ([#1376](https://github.com/vymalo/another-agentic-system/issues/1376)) ([00e8aac](https://github.com/vymalo/another-agentic-system/commit/00e8aac319d98bad39e7b314e6c09ba825a0bd73))
+* **thread-tools:** keep a server's tools listed when it cannot be reached ([#1360](https://github.com/vymalo/another-agentic-system/issues/1360)) ([22d7fa5](https://github.com/vymalo/another-agentic-system/commit/22d7fa526f832f1e982e3774f4cfc32a9a3017db))
+
+
+### Documentation
+
+* **projects:** split a long sentence about a project's usage ([#1362](https://github.com/vymalo/another-agentic-system/issues/1362)) ([3c4c297](https://github.com/vymalo/another-agentic-system/commit/3c4c297924d4543c83545e67af877a54f8ba3e54))
+
+
+### Tests
+
+* **chart:** layer the GitHub link under the memory case of config-check ([#1375](https://github.com/vymalo/another-agentic-system/issues/1375)) ([b46fe4d](https://github.com/vymalo/another-agentic-system/commit/b46fe4db58e93ceca8f6ebe2b10e4988353c9cbe))
+
+
+### Build System
+
+* **deps:** move adam-rs to v0.46.0 ([#1364](https://github.com/vymalo/another-agentic-system/issues/1364)) ([1677a3e](https://github.com/vymalo/another-agentic-system/commit/1677a3e38723cccc521457856a38f2be21503b36))
+
+
+### Chores
+
+* **deploy:** bump web to sha-7f3d0ee ([89c7a58](https://github.com/vymalo/another-agentic-system/commit/89c7a580641c69d3a6e72636fb945563aa6cc08c))
+
 ## [0.58.1](https://github.com/vymalo/another-agentic-system/compare/v0.58.0...v0.58.1) (2026-12-26)
 
 
