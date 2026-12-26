@@ -73,8 +73,8 @@ use std::time::Duration;
 use futures::future::join_all;
 use orch_app::{App, AppError, ApplyOutcome, ProjectRun, ToolBindings, ToolServerInfo};
 use orch_core::{
-    Actor, AgentId, Caller, MAX_STEP_ID_BYTES, ProjectThreads, StepKind, StepOutput, StepReport,
-    StepState, ThreadId, ThreadRecord, UserId, ask_step_id,
+    Actor, AgentId, Caller, CloudAgentId, MAX_STEP_ID_BYTES, ProjectThreads, StepKind, StepOutput,
+    StepReport, StepState, ThreadId, ThreadRecord, UserId, ask_step_id,
 };
 use orch_ports::{
     IdGen, MAX_RESULT_BYTES, MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, Ports,
@@ -569,7 +569,9 @@ struct Presented<'a> {
     trusted: bool,
     /// The deployment attaches the server to the calling agent's new threads by default
     /// (`toolServers[].defaultFor`): its tools say `loading: "eager"`, so an agent that starts lean
-    /// has them in its first request (adam-rs ADR 0066, decision 7). A person's server never does.
+    /// has them in its first request (adam-rs ADR 0066, decision 7). So does every server of the list for a
+    /// person's own cloud agent: its maker chose the few it has, and a small model that finds them only behind
+    /// a loader says that it has none. A server a person typed never does.
     eager: bool,
 }
 
@@ -581,7 +583,9 @@ impl<'a> Presented<'a> {
             icon: server.info.icon.as_deref(),
             timeout: server.endpoint.timeout,
             trusted: true,
-            eager: server.info.per_agent || server.info.attached_by_default(agent),
+            eager: server.info.per_agent
+                || server.info.attached_by_default(agent)
+                || CloudAgentId::parse(agent.as_str()).is_ok(),
         }
     }
 
