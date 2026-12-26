@@ -54,6 +54,20 @@ async fn create_thread_writes_the_first_message_and_queues_the_delegation() {
 }
 
 #[tokio::test]
+async fn the_default_title_is_the_first_line_in_plain_words_and_the_message_stays_as_written() {
+    let w = World::new();
+    let app = w.app();
+    let text = "## **Three days** in [Rome](https://example.com)\n\n- where to `eat`?";
+    let t = create(&app, &alice(), "plain", text).await;
+    assert_eq!(t.title, "Three days in Rome");
+    let written = events(&app, &alice(), t.id).await;
+    let orch_core::EventBody::UserMessage(message) = &written[0].body else {
+        panic!("not a message: {written:?}");
+    };
+    assert_eq!(message.text, text);
+}
+
+#[tokio::test]
 async fn the_default_title_is_cut_at_80_characters_on_a_char_boundary() {
     let w = World::new();
     let app = w.app();

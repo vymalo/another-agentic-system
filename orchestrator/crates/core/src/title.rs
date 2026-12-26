@@ -1,7 +1,8 @@
 //! A thread's title: who wrote it, what a person's rename must look like, and how the model is
 //! asked for one.
 //!
-//! A thread is created with the first words of its first message as its title. A person can
+//! A thread is created with the first words of its first message as its title
+//! ([`first_words`](crate::first_words): plain words, without the signs of Markdown). A person can
 //! rename it at any time, in any state of the thread (`Input::Rename`); the log keeps who did, as a
 //! `thread_titled` event. The thread remembers whose title it has in its job ledger
 //! ([`TitleLedger`]), so that a title a person wrote is never replaced by another writer.
