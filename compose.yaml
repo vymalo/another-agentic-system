@@ -264,7 +264,11 @@ x-orchestrator-env: &orchestrator-env
 # code) and #1082 (a folder's own words for the summary). *Verified 2026-12-25* against the anonymous ghcr API: `sha-ea19e84` answers 200 with the digest
 # below, an index with one `linux/amd64` manifest (14 layers, 3.32 GB), the digest the push job of adam-rs's `coder` run 51838482918 printed for that
 # revision. *Unverified*: the image itself was not pulled. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-ea19e84@sha256:07443cb59b4cefb6a76bd391a8142d9665e5d08a606e31ff702210262b2aa23e
+# `63e9862` is adam-rs v0.46.0 (the release commit). Since v0.45.0 (`ea19e84`) it brings adam-rs #1097 and #1099 (a `show` call is drawn while the
+# model still writes it), #1100 to #1109 (memory per verified person and `memory/v1`, off without `A2A_MEMORY`) and #1111 (a project owner's pledge
+# goes to the model gateway). No file under dev/coder/ changed. *Verified 2026-12-26* against the anonymous ghcr API: `sha-63e9862` answers 200 with
+# the digest below, and its `linux/amd64` config names that revision. *Unverified*: the image itself was not pulled.
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-63e9862@sha256:2a5fa1aeb0e1301523a16355197e61f15ff7ae338edf23ac72e1c3599026e3f8
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.
