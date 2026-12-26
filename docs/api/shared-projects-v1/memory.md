@@ -63,6 +63,8 @@ The [`project` claim](../person-v1/project.md) says it, read from the project at
 
 Every person in the project reads what its agents learned, with [the lessons calls](../memory-v1/lessons.md) and `place=project`. The agent decides who may delete: a member only what came from their own runs, the owner and managers anything.
 
+An outside tool reads it with an [API key](../api-keys.md#memory) of a person in the project, whose scope is `memory.read:project/<id>`. Every other call about a project stays closed to a key.
+
 ## Deleting
 
 The orchestrator asks every agent the registry lists, after the chats are gone and before the project is. It does the same when the owner erases their account. Asking twice is harmless.

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use orch_api::{ApiError, SearchQuery, SearchRefusal, ThreadsQuery};
 use orch_app::{
-    App, AppError, Creation, Inbound, MAX_MEMORY_PAGE, MemoryScope, MemorySearch, NewThread,
-    PromptRefusal, RenderPrompt,
+    App, AppError, Creation, Inbound, MAX_MEMORY_PAGE, MemoryKind, MemoryScope, MemorySearch,
+    NewThread, PromptRefusal, RenderPrompt,
 };
 use orch_core::prompt::PromptId;
 use orch_core::{AgentId, AgentTarget, Classify, ErrorClass, Input, Origin, ThreadId, report};
@@ -883,21 +883,38 @@ impl<P: Ports> McpServer<P> {
             Err(e) => return failure(&e),
         };
         let entries: Vec<Value> = found
-            .notes
+            .entries
             .iter()
-            .map(|note| {
-                json!({
-                    "id": note.id,
-                    "kind": "note",
-                    "text": note.text,
-                    "learned_by": note.written_by,
-                    "at": note.saved_at,
-                })
+            .map(|entry| {
+                let mut out = json!({
+                    "id": entry.id,
+                    "kind": match entry.kind {
+                        MemoryKind::Note => "note",
+                        MemoryKind::Lesson => "lesson",
+                    },
+                    "text": entry.text,
+                    "at": entry.at,
+                });
+                let project = entry.project.map(|id| id.to_string());
+                for (key, value) in [
+                    ("about", &entry.about),
+                    ("why", &entry.why),
+                    ("learned_by", &entry.learned_by),
+                    ("project_id", &project),
+                ] {
+                    if let Some(value) = value {
+                        out[key] = json!(value);
+                    }
+                }
+                out
             })
             .collect();
-        let mut result = json!({ "entries": entries });
+        let mut result = json!({ "entries": entries, "complete": found.complete });
         if let Some(next) = found.next {
             result["next"] = json!(next);
+        }
+        if !found.unanswered.is_empty() {
+            result["unanswered"] = json!(found.unanswered);
         }
         success(&result)
     }

@@ -31,10 +31,12 @@ A key acts as the person who made it. It has the roles the person chose at creat
 
 A scope may also name what the key reads of its maker's [memory](memory-v1.md), where the deployment has memory on:
 
-- `memory.read:person`: every note of the person.
-- `memory.read:agent/<id>`: the notes that agent wrote for them.
+- `memory.read:person`: every note of the person, and what every agent [learned](memory-v1/lessons.md) with them.
+- `memory.read:agent/<id>`: the notes that agent wrote for them, and what it learned with them.
+- `memory.read:project/<id>`: what the agents of a [shared project](shared-projects-v1/memory.md) learned in it.
+- `memory.read:thread/<id>`: what was noted and learned in one chat.
 
-It needs no permission of the maker, because the notes are their own. A key reads them only with `memory_search` at `/mcp`
+It needs no permission of the maker, because they read the same themselves. A project or a chat they do not read is refused when the key is made. The key reads it no more once they lose it. `memory.read:person` holds nothing of a project. A key reads them only with `memory_search` at `/mcp`
 ([the tools](../../orchestrator/crates/surface-mcp/docs/memory.md)). Every other call about memory answers 403 to a key.
 
 ## More

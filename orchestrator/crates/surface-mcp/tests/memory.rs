@@ -7,11 +7,19 @@ mod support;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{ApiKeyRequest, ApiKeySettings, AppError, Permission, Policy, RoleGrant};
-use orch_core::{Classify, ErrorClass, SaveInput, UserId};
+use orch_core::{
+    AgentId, AgentTarget, Classify, ErrorClass, ProjectId, ProjectReaders, ProjectRole,
+    ProjectThreads, SaveInput, ThreadId, ThreadState, UserId,
+};
 use orch_ports::memory::MemoryApiKeys;
-use orch_ports::{ApiKeyId, ApiKeys, KeyDigest, MemoryNoteStore, NewApiKey, Principal, Role};
+use orch_ports::{
+    ApiKeyId, ApiKeys, Commit, KeyDigest, Lesson, LessonPlace, LessonSource, LessonTier,
+    MemoryNoteStore, NewApiKey, NewThreadRecord, Principal, Role, ThreadStore as _,
+};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -336,6 +344,8 @@ async fn a_key_takes_only_the_memory_scopes_that_are_served_and_only_where_memor
     let on = harness(true).await;
     for scope in [
         "memory.read:project/p-1",
+        "memory.read:project/00000000-0000-0000-0000-0000000000aa",
+        "memory.read:thread/00000000-0000-0000-0000-0000000000aa",
         "memory.read:everyone",
         "memory.write:person",
     ] {
@@ -345,4 +355,287 @@ async fn a_key_takes_only_the_memory_scopes_that_are_served_and_only_where_memor
     let off = harness(false).await;
     assert!(try_key(&off, ALICE, &["memory.read:person"]).await.is_err());
     assert!(try_key(&off, ALICE, &["thread.read"]).await.is_ok());
+}
+
+fn at(second: i64) -> Timestamp {
+    Timestamp::from_second(1_800_000_000 + second).unwrap()
+}
+
+/// A lesson last changed at `second`, learned in the agent's `contexts`.
+fn lesson(id: &str, second: i64, contexts: &[&str]) -> Lesson {
+    let source = |context: &&str| LessonSource {
+        context: (*context).to_owned(),
+        at: at(second),
+    };
+    Lesson {
+        id: id.to_owned(),
+        tier: LessonTier::Local,
+        root_cause: format!("the {id} job stops"),
+        remedy: format!("raise the limit of {id}"),
+        rationale: String::new(),
+        sources: contexts.iter().map(source).collect(),
+        conversations: 1,
+        created: at(0),
+        updated: at(second),
+        can_forget: true,
+    }
+}
+
+/// A thread under `owner` that `coder` calls `context`.
+async fn thread(h: &Harness, n: u128, owner: &UserId, context: &str) -> ThreadId {
+    let id = ThreadId(uuid::Uuid::from_u128(n));
+    let record = NewThreadRecord {
+        id,
+        owner: owner.clone(),
+        title: "t".to_owned(),
+        description: None,
+        target: AgentTarget {
+            agent_id: AgentId::new("coder"),
+            release: None,
+        },
+        context_id: Some(context.to_owned()),
+        rail_parent: None,
+        child_of: None,
+        now: at(0),
+        temporary: false,
+        main: false,
+        hook: None,
+    };
+    let first = Commit {
+        new_state: ThreadState::Working,
+        job: None,
+        events: Vec::new(),
+        outbox: Vec::new(),
+        binding: None,
+        now: at(0),
+        lease: None,
+        watches: Vec::new(),
+        timers: Vec::new(),
+        inbox: None,
+        finishes_outbox: None,
+        title: None,
+        description: None,
+        sharing: None,
+        skip_unsent_delegates: false,
+    };
+    h.store.create_thread(record, first).await.unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_key_reads_what_agents_learned_in_its_places() {
+    let h = harness(true).await;
+    let alice = UserId::new(ALICE);
+    h.agent.keep_lessons("coder");
+    h.agent.keep_lessons("plain");
+    let chat = thread(&h, 1, &alice, "c-1").await;
+    let learned = |agent, who: &str, place, lesson| {
+        h.agent.learned(agent, &UserId::new(who), place, lesson);
+    };
+    learned(
+        "coder",
+        ALICE,
+        LessonPlace::Person,
+        lesson("shared", 3, &["c-1"]),
+    );
+    learned("coder", ALICE, LessonPlace::Own, lesson("coders", 2, &[]));
+    learned("plain", ALICE, LessonPlace::Own, lesson("plains", 1, &[]));
+    learned(
+        "coder",
+        BOB,
+        LessonPlace::Person,
+        lesson("bobs", 9, &["c-1"]),
+    );
+    let said = SaveInput("Said in the chat".to_owned());
+    let (by, note) = ("coder", "m-chat");
+    h.store
+        .save_note(&alice, &said, by, Some(chat), note, at(0))
+        .await
+        .unwrap();
+
+    let whole = h
+        .client(&key(&h, ALICE, &["memory.read:person"]).await)
+        .await;
+    let out = search(&whole, json!({})).await;
+    assert_eq!(
+        texts(&out),
+        [
+            "raise the limit of shared",
+            "raise the limit of coders",
+            "raise the limit of plains",
+            "Said in the chat"
+        ]
+    );
+    assert_eq!(out.value["complete"], true);
+    assert_eq!(
+        out.value["entries"][0],
+        json!({"id": "shared", "kind": "lesson", "text": "raise the limit of shared",
+               "about": "the shared job stops", "at": at(3)})
+    );
+    // a word may be in what goes wrong
+    let out = search(&whole, json!({"q": "CODERS stops raise"})).await;
+    assert_eq!(texts(&out), ["raise the limit of coders"]);
+
+    let coder = h
+        .client(&key(&h, ALICE, &["memory.read:agent/coder"]).await)
+        .await;
+    let out = search(&coder, json!({})).await;
+    assert_eq!(
+        texts(&out),
+        ["raise the limit of coders", "Said in the chat"]
+    );
+
+    let scope = format!("memory.read:thread/{chat}");
+    let one_chat = h.client(&key(&h, ALICE, &[&scope]).await).await;
+    let out = search(&one_chat, json!({})).await;
+    assert_eq!(
+        texts(&out),
+        ["raise the limit of shared", "Said in the chat"]
+    );
+    // nobody makes a key for another person's chat
+    let refused = try_key(&h, BOB, &[&scope]).await.unwrap_err();
+    assert!(matches!(refused, AppError::ApiKey(_)));
+}
+
+#[tokio::test]
+async fn an_agent_that_does_not_answer_is_named() {
+    let h = harness(true).await;
+    let alice = UserId::new(ALICE);
+    for agent in ["coder", "plain"] {
+        h.agent.keep_lessons(agent);
+        h.agent
+            .learned(agent, &alice, LessonPlace::Own, lesson(agent, 1, &[]));
+    }
+    h.agent.set_card_down("plain", true);
+    let client = h
+        .client(&key(&h, ALICE, &["memory.read:person"]).await)
+        .await;
+    let out = search(&client, json!({})).await;
+    assert_eq!(texts(&out), ["raise the limit of coder"]);
+    assert_eq!(out.value["complete"], false);
+    assert_eq!(out.value["unanswered"], json!(["plain"]));
+}
+
+fn head(major: u8, argument: u64) -> Vec<u8> {
+    let mut v = vec![(major << 5) | 27];
+    v.extend(argument.to_be_bytes());
+    match argument {
+        0..=23 => vec![(major << 5) | u8::try_from(argument).unwrap()],
+        24..=0xff => vec![(major << 5) | 24, u8::try_from(argument).unwrap()],
+        0x100..=0xffff => [vec![(major << 5) | 25], v[7..].to_vec()].concat(),
+        0x1_0000..=0xffff_ffff => [vec![(major << 5) | 26], v[5..].to_vec()].concat(),
+        _ => v,
+    }
+}
+
+fn bstr(content: &[u8]) -> Vec<u8> {
+    [head(2, content.len() as u64), content.to_vec()].concat()
+}
+
+fn text(content: &str) -> Vec<u8> {
+    [head(3, content.len() as u64), content.as_bytes().to_vec()].concat()
+}
+
+/// The promise of `person` to pay for `project`, signed now by nobody: no signature is checked here.
+fn statement(project: &str, person: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut payload = [
+        head(4, 7),
+        text("project-pledge/v1"),
+        text(project),
+        text(person),
+    ]
+    .concat();
+    for number in [1, 20_000_000, 2_000_000] {
+        payload.extend(head(0, number));
+    }
+    payload.extend(text("EUR"));
+    let times = [
+        head(5, 2),
+        head(0, 6),
+        head(0, now),
+        head(0, 7),
+        bstr(&[9; 8]),
+    ]
+    .concat();
+    let protected = [head(5, 2), head(0, 4), bstr(&[7; 8]), head(0, 15), times].concat();
+    let parts = [
+        head(4, 4),
+        bstr(&protected),
+        head(5, 0),
+        bstr(&payload),
+        bstr(&[2; 64]),
+    ];
+    URL_SAFE_NO_PAD.encode(parts.concat())
+}
+
+#[tokio::test]
+async fn a_key_reads_a_project_only_while_its_maker_is_in_it() {
+    let h = harness(true).await;
+    let (alice, bob) = (maker(ALICE), maker(BOB));
+    let made = h
+        .app
+        .create_project(&alice, "Class", "", "Alice")
+        .await
+        .unwrap();
+    let project: ProjectId = made.project.id;
+    let id = project.to_string();
+    let owner = |readers| ProjectThreads::of(project, made.me.id, readers).owner();
+    let all = thread(&h, 1, &owner(ProjectReaders::Everyone), "c-all").await;
+    let hers = thread(&h, 2, &owner(ProjectReaders::OnlyMe), "c-me").await;
+    h.agent.keep_lessons("coder");
+    let place = LessonPlace::Project(project);
+    for one in [lesson("a", 2, &["c-all"]), lesson("b", 1, &["c-me"])] {
+        h.agent.learned("coder", &alice.user, place, one);
+    }
+    let own = lesson("own", 3, &[]);
+    h.agent
+        .learned("coder", &bob.user, LessonPlace::Person, own);
+
+    let scope = format!("memory.read:project/{id}");
+    assert!(try_key(&h, BOB, &[&scope]).await.is_err(), "not in it yet");
+    let pays = statement(&id, &made.me.id.to_string());
+    h.app.put_project_pledge(&alice, &id, pays).await.unwrap();
+    let invited = h
+        .app
+        .create_project_invitation(&alice, &id, "Bob", ProjectRole::Member)
+        .await
+        .unwrap();
+    let joined = h
+        .app
+        .accept_project_invitation(&bob, invited.code(), "Bob".to_owned())
+        .await
+        .unwrap();
+
+    let both = key(&h, BOB, &[&scope, "memory.read:person"]).await;
+    let client = h.client(&both).await;
+    let in_it = json!({"scope": format!("project/{id}")});
+    let out = search(&client, in_it.clone()).await;
+    assert_eq!(
+        texts(&out),
+        ["raise the limit of a", "raise the limit of b"]
+    );
+    assert_eq!(out.value["entries"][0]["project_id"], id.as_str());
+    // the person's own holds nothing of the project
+    let out = search(&client, json!({"scope": "person"})).await;
+    assert_eq!(texts(&out), ["raise the limit of own"]);
+    assert_eq!(texts(&search(&client, json!({})).await).len(), 3);
+
+    let in_chat = key(&h, BOB, &[&format!("memory.read:thread/{all}")]).await;
+    let chat = h.client(&in_chat).await;
+    let out = search(&chat, json!({})).await;
+    assert_eq!(texts(&out), ["raise the limit of a"]);
+    let private = format!("memory.read:thread/{hers}");
+    assert!(try_key(&h, BOB, &[&private]).await.is_err());
+
+    let me = joined.me.id.to_string();
+    h.app.remove_project_person(&alice, &id, &me).await.unwrap();
+    let out = search(&client, in_it).await;
+    assert!(out.is_error, "{out:?}");
+    let out = search(&client, json!({})).await;
+    assert_eq!(texts(&out), ["raise the limit of own"]);
+    assert_eq!(texts(&search(&chat, json!({})).await), Vec::<&str>::new());
 }
