@@ -2,7 +2,7 @@
 
 [Index](../reference.md). Its chats, and the line that finds them: [the contract](../shared-projects-v1.md).
 
-Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`.
+Chats, agents and documents several people use. Off without the `projects` section: every procedure answers 404 `projects_off`.
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

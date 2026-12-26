@@ -35,6 +35,8 @@ fn the_same_card_says_the_proposal_and_then_where_the_words_went() {
         id: Uuid::from_u128(1),
         text: "Which day do we go?".into(),
         places: vec![ProjectPlace {
+            agent_id: Some("guide".into()),
+            team_id: None,
             thread_id: Some(chat),
             title: "Trip to the museum".into(),
             readers: ProjectReaders::Everyone,
@@ -80,7 +82,7 @@ fn the_same_card_says_the_proposal_and_then_where_the_words_went() {
             "places": [{
                 "threadId": "00000000-0000-0000-0000-000000000005",
                 "title": "Trip to the museum",
-                "readers": "everyone",
+                "readers": "everyone", "agentId": "guide",
                 "why": "It is about the same trip."
             }],
             "state": "open",

@@ -10,10 +10,10 @@ The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md
 
 | Tool | Arguments | Answer |
 |---|---|---|
-| `project_chats` | `{query?}` | `{notice, chats: [{threadId, title, description, readers, running, updatedAt}]}`, at most 20 |
-| `project_propose` | `{text, places: [{threadId?, title?, readers?, why?}]}`, 1 to 4 places, best first | `{proposal, next}`, the `ProjectProposal` that was kept |
+| `project_chats` | `{query?}` | `{notice, chats: [{threadId, title, description, readers, running, updatedAt}], agents: [{agentId or teamId, title, description}]}`, at most 20 chats |
+| `project_propose` | `{text, places: [{threadId?, title?, readers?, agentId?, teamId?, why?}]}`, 1 to 4 places, best first | `{proposal, next}`, the `ProjectProposal` that was kept |
 
-`project_chats` puts first the chats whose title or description shares words with the query. The newest others fill what is left. It compares the 1,000 newest chats the person can read.
+`project_chats` puts first the chats whose title or description shares words with the query. The newest others fill what is left. It compares the 1,000 newest chats the person can read. A chat whose agent left the project is not listed.
 
 ## What a trick in a title cannot do
 
@@ -22,6 +22,7 @@ A title is another person's text, and an agent may obey it. The orchestrator the
 - Each chat is read again when it is suggested. A chat the person cannot read becomes a new chat, `only_me`, and none of the agent's words for that place are kept.
 - The title and the readers of a chat that is there come from the chat, never from the agent.
 - A new chat is `only_me` unless the agent says `everyone`. The person sees which before they send.
+- A new chat is with an agent or a team only when the project has it now. Anything else is a normal chat.
 - No tool sends.
 
 ## The suggestion

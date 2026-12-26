@@ -26,6 +26,8 @@ pub const MAX_PROJECT_ABOUT_CHARS: usize = 500;
 pub const MAX_PROJECT_PERSON_NAME_CHARS: usize = 60;
 /// The most characters of the note on an invitation.
 pub const MAX_PROJECT_LABEL_CHARS: usize = 80;
+/// The most agents and teams of a project together.
+pub const MAX_PROJECT_AGENTS: usize = 50;
 /// What the others read in place of the name of a person whose account was erased.
 pub const FORMER_MEMBER: &str = "former member";
 
@@ -107,6 +109,41 @@ impl ProjectRole {
     }
 }
 
+/// What a project was given to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectAgentKind {
+    /// One agent.
+    Agent,
+    /// A team of agents.
+    Team,
+}
+
+impl ProjectAgentKind {
+    /// The word of the contract.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ProjectAgentKind::Agent => "agent",
+            ProjectAgentKind::Team => "team",
+        }
+    }
+}
+
+/// An agent or a team that a person lets the project use in its chats. It stays theirs: what it is called and what it does
+/// are read where they keep it, and it leaves the project with them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectAgent {
+    /// Its id where its maker keeps it.
+    pub id: String,
+    /// Whether it is an agent or a team.
+    pub kind: ProjectAgentKind,
+    /// Who added it.
+    pub added_by: ProjectPersonId,
+    /// When.
+    pub added_at: Timestamp,
+}
+
 /// Why a project's agents do not answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectPause {
@@ -163,6 +200,12 @@ pub enum ProjectRefusal {
     /// The project has no such agent or team.
     #[error("no such agent or team in this project")]
     AgentNotFound,
+    /// The agent works with its maker's own accounts, or is not all the caller's to lend.
+    #[error("this agent acts with its maker's own accounts, so a project cannot use it")]
+    AgentNotShareable,
+    /// The project has as many agents and teams as it may.
+    #[error("the project has as many agents and teams as it may have")]
+    AgentLimit,
     /// The pledge's revision is not higher than the one kept.
     #[error("the pledge is older than the one that is kept")]
     StaleRevision,
@@ -198,6 +241,8 @@ impl ProjectRefusal {
             ProjectRefusal::PeopleLimit => "project_people_limit",
             ProjectRefusal::Busy => "project_busy",
             ProjectRefusal::AgentNotFound => "project_agent_not_found",
+            ProjectRefusal::AgentNotShareable => "project_agent_not_shareable",
+            ProjectRefusal::AgentLimit => "project_agent_limit",
             ProjectRefusal::StaleRevision => "stale_revision",
             ProjectRefusal::Invalid(_) => "project_invalid",
             ProjectRefusal::BadStatement => "bad_statement",
@@ -224,8 +269,10 @@ impl Classify for ProjectRefusal {
             | ProjectRefusal::Limit
             | ProjectRefusal::PeopleLimit
             | ProjectRefusal::Busy
-            | ProjectRefusal::StaleRevision
-            | ProjectRefusal::ProposalClosed => ErrorClass::Rejected,
+            | ProjectRefusal::AgentNotShareable
+            | ProjectRefusal::AgentLimit
+            | ProjectRefusal::ProposalClosed
+            | ProjectRefusal::StaleRevision => ErrorClass::Rejected,
             ProjectRefusal::Invalid(_) | ProjectRefusal::BadStatement => ErrorClass::Invalid,
             ProjectRefusal::PayerUnavailable => ErrorClass::Transient,
         }
@@ -353,6 +400,8 @@ pub struct Project {
     pub offered_to: Option<ProjectPersonId>,
     /// It is being deleted: nobody is let into its chats, and only the delete goes on.
     pub closing: bool,
+    /// The agents and the teams its people may use in its chats, in the order they were added.
+    pub agents: Vec<ProjectAgent>,
     /// When it was made.
     pub created_at: Timestamp,
     /// When its name, its settings or its owner changed last.
@@ -421,6 +470,7 @@ impl Project {
             learning: true,
             offered_to: None,
             closing: false,
+            agents: Vec::new(),
             created_at: now,
             updated_at: now,
             people: vec![ProjectPerson {
@@ -582,6 +632,66 @@ impl Project {
         if self.offered_to == Some(person) {
             self.offered_to = None;
         }
+        self.agents.retain(|agent| agent.added_by != person);
+        Ok(())
+    }
+
+    /// The agent or team `id` of the project.
+    pub fn agent(&self, kind: ProjectAgentKind, id: &str) -> Option<&ProjectAgent> {
+        self.agents.iter().find(|a| a.kind == kind && a.id == id)
+    }
+
+    /// Who added `agent`, while they are in the project.
+    pub fn maker_of(&self, agent: &ProjectAgent) -> Option<&UserId> {
+        self.people
+            .iter()
+            .find(|p| p.id == agent.added_by && p.left_at.is_none())
+            .and_then(|p| p.user.as_ref())
+    }
+
+    /// Lets the project use an agent or a team of `by`, who is its maker: the caller has checked that. One that is in the
+    /// project already stays as it is, so a call sent twice succeeds.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::AgentLimit`].
+    pub fn add_agent(
+        &mut self,
+        by: &UserId,
+        kind: ProjectAgentKind,
+        id: &str,
+        now: Timestamp,
+    ) -> Result<()> {
+        let me = self.person_of(by)?.id;
+        if self.agent(kind, id).is_some() {
+            return Ok(());
+        }
+        if self.agents.len() >= MAX_PROJECT_AGENTS {
+            return Err(ProjectRefusal::AgentLimit);
+        }
+        self.agents.push(ProjectAgent {
+            id: id.to_owned(),
+            kind,
+            added_by: me,
+            added_at: now,
+        });
+        Ok(())
+    }
+
+    /// Takes the agent or team `id` out of the project: who added it, a manager and the owner may.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::AgentNotFound`], [`ProjectRefusal::Forbidden`].
+    pub fn remove_agent(&mut self, by: &UserId, id: &str) -> Result<()> {
+        let me = self.person_of(by)?;
+        let at = self
+            .agents
+            .iter()
+            .position(|a| a.id == id)
+            .ok_or(ProjectRefusal::AgentNotFound)?;
+        if self.agents[at].added_by != me.id && !me.role.manages() {
+            return Err(ProjectRefusal::Forbidden);
+        }
+        self.agents.remove(at);
         Ok(())
     }
 
@@ -785,6 +895,7 @@ impl Project {
             FORMER_MEMBER.clone_into(&mut person.name);
             person.left_at = person.left_at.or(Some(now));
             person.pledge = None;
+            self.agents.retain(|agent| agent.added_by != person.id);
         }
         ProjectFate::Keep
     }

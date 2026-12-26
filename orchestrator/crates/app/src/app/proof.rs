@@ -236,7 +236,7 @@ impl<P: Ports> App<P> {
         agent: &AgentId,
         endpoint: &AgentEndpoint,
     ) -> Result<(), AppError> {
-        self.check_still_invited(&thread.owner, agent).await?;
+        self.check_still_invited(thread, agent).await?;
         if let Some(caps) = self.job_sandbox_caps(&thread.job) {
             self.check_sandbox_of(&caps, &thread.owner, endpoint)
                 .await?;

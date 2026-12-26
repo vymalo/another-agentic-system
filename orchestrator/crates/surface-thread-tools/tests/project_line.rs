@@ -9,8 +9,10 @@ mod support;
 
 use orch_app::{AppConfig, Projects};
 use orch_core::{
-    Event, EventKind, KeptPledge, NewProject, Project, ProjectId, ProjectPerson, ProjectPersonId,
-    ProjectReaders, ProjectRole, ThreadId, ThreadState, UserId,
+    AgentId, AgentTarget, CheckpointRules, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS, Event,
+    EventKind, HandoffApproval, KeptPledge, MemberHistory, NewProject, Project, ProjectAgentKind,
+    ProjectId, ProjectPerson, ProjectPersonId, ProjectReaders, ProjectRole, TeamMemberInput,
+    TeamPresetInput, ThreadId, ThreadState, UserId,
 };
 use orch_ports::memory::MemoryProjectStore;
 use orch_ports::{IdGen, Ports, Principal, ProjectChange, ProjectStore, Role, ThreadStore};
@@ -99,7 +101,7 @@ async fn chat(
     title: &str,
 ) -> ThreadId {
     h.app
-        .create_project_thread(&who(user), &id.to_string(), readers, Some(title))
+        .create_project_thread(&who(user), &id.to_string(), readers, Some(title), None)
         .await
         .unwrap()
         .record
@@ -198,6 +200,100 @@ async fn the_line_finds_a_chat_and_suggests_it_and_sends_nothing() {
             .count();
         assert_eq!(sent, 0);
     }
+}
+
+/// A team of `user`, whose id `project_propose` takes as `teamId`.
+async fn lent_team(h: &Harness, id: ProjectId, user: &str) -> String {
+    let member = |name: &str| TeamMemberInput {
+        name: name.to_owned(),
+        target: AgentTarget {
+            agent_id: AgentId::new("plain"),
+            release: None,
+        },
+        role: "helps".to_owned(),
+        history: MemberHistory::AgentKeeps,
+    };
+    let input = TeamPresetInput {
+        name: "duo".to_owned(),
+        title: "Gardeners".to_owned(),
+        lead: "lead".to_owned(),
+        members: vec![member("lead"), member("helper")],
+        charter: "A secret charter.".to_owned(),
+        max_handoffs: DEFAULT_MAX_HANDOFFS,
+        handoff_approval: HandoffApproval::Ask,
+        checkpoints: CheckpointRules::default(),
+        push_tokens: DEFAULT_PUSH_TOKENS,
+        summary: false,
+    };
+    let made = h.app.create_team_preset(&who(user), input).await.unwrap();
+    let team = made.preset().id().to_string();
+    h.app
+        .add_project_agent(&who(user), &id.to_string(), ProjectAgentKind::Team, &team)
+        .await
+        .unwrap();
+    team
+}
+
+#[tokio::test]
+async fn the_line_suggests_a_new_chat_with_a_team_while_the_project_has_it() {
+    let garden = start().await;
+    let h = &garden.h;
+    let (id, _) = garden.project(&[ALICE, BEN]).await;
+    let team = lent_team(h, id, BEN).await;
+    let with = Some((ProjectAgentKind::Team, team.as_str()));
+    let made = h
+        .app
+        .create_project_thread(
+            &who(BEN),
+            &id.to_string(),
+            ProjectReaders::Everyone,
+            Some("Beds"),
+            with,
+        )
+        .await
+        .unwrap();
+    let beds = made.record.id.to_string();
+    let (_, client) = line(h, id, ALICE).await;
+
+    let found = call(&client, "project_chats", json!({"query": "beds"})).await;
+    assert_eq!(
+        found.value["agents"],
+        json!([{"teamId": team, "title": "Gardeners", "description": "lead, helper"}])
+    );
+    assert_eq!(found.value["chats"][0]["threadId"], beds);
+
+    let propose = async |text: &str| {
+        let places = json!([
+            {"threadId": beds, "why": "The beds"},
+            {"title": "Paths", "teamId": team, "why": "They know gardens"},
+        ]);
+        let said = call(
+            &client,
+            "project_propose",
+            json!({"text": text, "places": places}),
+        )
+        .await;
+        assert!(!said.is_error, "{said:?}");
+        said.value["proposal"]["places"].clone()
+    };
+    let places = propose("Plan the paths").await;
+    assert_eq!(places[0]["threadId"], beds);
+    assert_eq!(places[0]["teamId"], team, "the chat's own");
+    assert_eq!(places[1]["teamId"], team);
+
+    // it left the project: neither it nor the chat with it is suggested, and the agent asks for both
+    h.app
+        .remove_project_agent(&who(BEN), &id.to_string(), &team)
+        .await
+        .unwrap();
+    let found = call(&client, "project_chats", json!({"query": "beds"})).await;
+    assert_eq!(
+        (&found.value["agents"], &found.value["chats"]),
+        (&json!([]), &json!([]))
+    );
+    let places = propose("Plan the paths again").await;
+    let named = |place: &Value| place.get("threadId").is_some() || place.get("teamId").is_some();
+    assert!(!places.as_array().unwrap().iter().any(named), "{places}");
 }
 
 /// The attack: people who share the project, and people who do not, put orders and ids in the titles of their chats, and the

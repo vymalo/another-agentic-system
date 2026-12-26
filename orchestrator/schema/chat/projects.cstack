@@ -4,7 +4,7 @@ part of "../chat.cstack"
 // people use together. A project has one owner, managers and members. A person who is none of them gets 404
 // `project_not_found` from every call, administrators included, so nobody learns that a project exists.
 //
-// NOT BUILT: copying a chat in, the line, agents and usage, which answer 404 `projects_off` everywhere. The rest answers it
+// NOT BUILT: copying a chat in, which answers 404 `projects_off` everywhere. The rest answers it
 // while the deployment has no `projects` section.
 // An API key cannot call any of them (403): a membership outlives a key.
 //
@@ -366,8 +366,9 @@ mutation procedure answerProjectOffer(projectId: String, body: AnswerProjectOffe
 procedure listProjectThreads(projectId: String, readers: ProjectReaders?, cursor: String?, limit: Int?): ProjectThreadPage
   @allow(auth() != null)
 
-// POST /api/projects/{projectId}/threads (201). An empty chat; the first message is a `runAgent` on its id. A project has no
-// agents of its own yet: `agentId` and `teamId` are 404 `project_agent_not_found`.
+// POST /api/projects/{projectId}/threads (201). An empty chat; the first message is a `runAgent` on its id. 404
+// `project_agent_not_found` for an agent or a team the project does not have. 422 `member_agent_refused` for a team with an
+// agent the caller may not use.
 mutation procedure createProjectThread(projectId: String, body: CreateProjectThreadRequest): ProjectThread
   @allow(auth() != null)
 
@@ -392,12 +393,13 @@ mutation procedure closeProjectProposal(projectId: String, proposalId: String, b
 procedure listProjectAgents(projectId: String): ProjectAgent[]
   @allow(auth() != null)
 
-// POST /api/projects/{projectId}/agents (201). 409 `project_agent_not_shareable` for an agent that acts with its maker's own
-// accounts. 409 `project_agent_limit` at 50.
+// POST /api/projects/{projectId}/agents (201). 404 `project_agent_not_found` for one that is not the caller's own. 409
+// `project_agent_not_shareable` for an agent that acts with its maker's own accounts or model key, and for a team with
+// somebody else's agent in it. 409 `project_agent_limit` at 50.
 mutation procedure addProjectAgent(projectId: String, body: AddProjectAgentRequest): ProjectAgent
   @allow(auth() != null)
 
-// DELETE /api/projects/{projectId}/agents/{agentId} (204). Who added it, a manager or the owner. The chats with it stay and can
-// be read.
+// DELETE /api/projects/{projectId}/agents/{agentId} (204). Who added it, a manager or the owner. What it works on in the
+// project stops. The chats with it stay and can be read.
 mutation procedure removeProjectAgent(projectId: String, agentId: String): NoContent
   @allow(auth() != null)

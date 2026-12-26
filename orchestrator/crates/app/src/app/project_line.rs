@@ -10,14 +10,16 @@
 //! No title, text or reason appears in a log line.
 
 use orch_core::{
-    Actor, AgentId, DraftPlace, EventBody, EventKind, Input, LineChat, Project, ProjectPersonId,
-    ProjectProposal, ProjectRefusal, ProjectThreads, ProposalRefusal, ProposalState, ThreadId,
-    ThreadRecord, UserId, best_chats, drafted_thread, latest_proposals, proposal_text, settle,
+    Actor, AgentId, DraftPlace, EventBody, EventKind, Input, LineChat, Project, ProjectChatWith,
+    ProjectPersonId, ProjectProposal, ProjectRefusal, ProjectThreads, ProposalRefusal,
+    ProposalState, ThreadId, ThreadRecord, UserId, best_chats, drafted_thread, latest_proposals,
+    proposal_text, settle,
 };
 use orch_ports::{Ports, Principal, ThreadListing, ThreadStore};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use super::project_agents::ProjectAgentView;
 use super::project_chats::ProjectThread;
 use super::projects::project_id;
 use super::{App, ApplyOutcome};
@@ -38,12 +40,20 @@ pub(crate) struct Line {
 fn shown(chat: ProjectThread) -> LineChat {
     LineChat {
         running: chat.running(),
+        with: chat.with,
         readers: chat.readers,
         thread: chat.record.id,
         title: chat.record.title,
         description: chat.record.description,
         updated_at: chat.record.updated_at,
     }
+}
+
+/// Whether a message to `chat` reaches somebody: a chat whose agent or team left the project can only be read.
+fn takes_messages(project: &Project, chat: &LineChat) -> bool {
+    chat.with
+        .as_ref()
+        .is_none_or(|with| project.agent(with.kind, &with.id).is_some())
 }
 
 /// The id of what a job suggests: the same suggestion sent twice, because its first answer was lost, is the same one.
@@ -174,11 +184,25 @@ impl<P: Ports> App<P> {
         query: &str,
     ) -> Result<Vec<LineChat>, AppError> {
         let line = self.line_of(owner).await?.ok_or(AppError::NotFound)?;
-        Ok(best_chats(query, self.line_chats(&line).await?))
+        let mut chats = self.line_chats(&line).await?;
+        chats.retain(|chat| takes_messages(&line.project, chat));
+        Ok(best_chats(query, chats))
+    }
+
+    /// The agents and teams of the project a new chat can be with, for the agent of the line owned by `owner`.
+    ///
+    /// # Errors
+    /// As [`find_project_chats`](Self::find_project_chats).
+    pub async fn find_project_agents(
+        &self,
+        owner: &UserId,
+    ) -> Result<Vec<ProjectAgentView>, AppError> {
+        let line = self.line_of(owner).await?.ok_or(AppError::NotFound)?;
+        self.agents_of(&line.project).await
     }
 
     /// What the agent of `line` suggests in the job `job`: `text`, and the places it drafted. A place that names no chat the
-    /// person can read now becomes a new chat. The answer is the proposal as it stands: said again word for word in the same
+    /// person can read now, or one whose agent left the project, becomes a new chat. The answer is the proposal as it stands: said again word for word in the same
     /// job, it is the one that is there, also when the person has decided about it.
     ///
     /// # Errors
@@ -206,11 +230,20 @@ impl<P: Ports> App<P> {
             .ok_or(AppError::NotFound)?;
         let mut known: Vec<LineChat> = Vec::new();
         for id in places.iter().filter_map(drafted_thread) {
-            known.extend(self.line_chat(&whose, id).await?);
+            let chat = self.line_chat(&whose, id).await?;
+            known.extend(chat.filter(|chat| takes_messages(&whose.project, chat)));
         }
+        let agents = self.agents_of(&whose.project).await?;
+        let lent: Vec<ProjectChatWith> = agents
+            .into_iter()
+            .map(|view| ProjectChatWith {
+                kind: view.agent.kind,
+                id: view.agent.id,
+            })
+            .collect();
         let mut proposal = ProjectProposal {
             id: Uuid::nil(),
-            places: settle(&text, places, &known),
+            places: settle(&text, places, &known, &lent),
             text,
             state: ProposalState::Open,
             sent_to: None,
