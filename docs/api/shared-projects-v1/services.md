@@ -2,11 +2,11 @@
 
 Part of [Shared projects (v1)](../shared-projects-v1.md).
 
-A service that keeps or counts something for a project asks `getProjectAccess` with the person's own credential before it serves them. The model gateway, a document service and a memory store do.
+A service that keeps or counts something for a project asks `getProjectAccess` with the person's own credential before it serves them. A document service and a memory store do. A model gateway has no credential of the person's and asks [without it](#without-the-persons-credential).
 
 | The service | Asks with | Then |
 |---|---|---|
-| A model gateway | the project and the `threadId` | Checks the message's signature and the owner's pledge itself, and counts the work for `ownerPersonId` |
+| A model gateway | a token of its own, the project, the `threadId` and the writer's `sub` | Checks the message's signature and the owner's pledge itself, and counts the work for `ownerPersonId` |
 | A document service | the project | Serves the project's own collections, never the person's |
 | A memory store | the project | Serves the project's memory by `role` |
 

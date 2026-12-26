@@ -26,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 20] = [
+const SECRETS: [(&str, &str); 21] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -100,6 +100,10 @@ const SECRETS: [(&str, &str); 20] = [
         "check-internal-report-reader-token-0123456789abcdef\n",
     ),
     (
+        "orchestrator/internal-project-reader-token",
+        "check-internal-project-reader-token-0123456789abcdef\n",
+    ),
+    (
         "orchestrator/signup-hook-secret",
         "check-signup-hook-secret-0123456789abcdef\n",
     ),
@@ -118,7 +122,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 12] = [
+const CASES: [Case; 14] = [
     Case {
         name: "default",
         values: &[],
@@ -181,6 +185,16 @@ const CASES: [Case; 12] = [
         name: "a service that lists the answer reports",
         values: &["internal.values.yaml", "report-reader.values.yaml"],
         sets: &[],
+    },
+    Case {
+        name: "shared projects on, and the service that counts their work",
+        values: &["internal.values.yaml", "project-reader.values.yaml"],
+        sets: &[],
+    },
+    Case {
+        name: "shared projects on alone",
+        values: &[],
+        sets: &["orchestrator.projects.enabled=true"],
     },
     Case {
         name: "signup on, mode verify with its hook",

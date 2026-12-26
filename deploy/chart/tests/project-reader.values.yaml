@@ -1,0 +1,12 @@
+# Layered over examples/netcup.values.yaml and internal.values.yaml by `cargo xtask chart render-check`: shared projects on, and the one service
+# that counts their work, with its token's AWS property and its pods admitted to the internal port. Placeholders only.
+orchestrator:
+  projects:
+    enabled: true
+  internal:
+    projectReader:
+      enabled: true
+      tokenProperty: internal_project_reader_token
+      namespace: models
+      matchLabels:
+        app.kubernetes.io/name: model-gateway

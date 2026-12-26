@@ -118,6 +118,9 @@ data:
         {{- if .Values.orchestrator.internal.reportReader.enabled }}
         reportReader: { file: /run/secrets/orchestrator/internal-report-reader-token }
         {{- end }}
+        {{- if .Values.orchestrator.internal.projectReader.enabled }}
+        projectReader: { file: /run/secrets/orchestrator/internal-project-reader-token }
+        {{- end }}
         {{- if .Values.injector.enabled }}
         {{- /* The injector's token (ADR 0084 decision 2): the same AWS property the injector's Secret reads, so the AuthConfig's
                lease lookup is the one caller of that name. Without this key every lookup is a 401. */}}
@@ -365,6 +368,9 @@ data:
       {{- toYaml . | nindent 6 }}
     {{- end }}
     {{- /* Only when on: the section's presence is the switch, and it has no key. */}}
+    {{- if .Values.orchestrator.projects.enabled }}
+    projects: {}
+    {{- end }}
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}
     {{- end }}
