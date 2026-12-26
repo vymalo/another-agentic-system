@@ -49,7 +49,7 @@ The [`project` claim](../person-v1/project.md) says it, read from the project at
 
 | The chat | `memory` |
 |---|---|
-| A team works in it, or `chatMemory` is on, and `everyone` reads it | `write` |
+| A team works in it, it was made with an agent of the project, or `chatMemory` is on, and `everyone` reads it | `write` |
 | The same, and `learning` is off in the project | `read` |
 | The same, and one person reads it | `read` |
 | Any other | left out: the run has no memory |

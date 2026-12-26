@@ -80,7 +80,7 @@ impl From<TeamPresetRefusal> for AppError {
     }
 }
 
-fn store_error(error: TeamPresetStoreError) -> AppError {
+pub(crate) fn preset_store_error(error: TeamPresetStoreError) -> AppError {
     match error {
         TeamPresetStoreError::TooMany { limit } => TeamPresetRefusal::TooMany { limit }.into(),
         TeamPresetStoreError::NameTaken => TeamPresetRefusal::NameTaken.into(),
@@ -116,7 +116,7 @@ impl<P: Ports> App<P> {
             let page = store
                 .list_team_presets(owner, None, TEAM_PRESET_PAGE as u32)
                 .await
-                .map_err(store_error)?;
+                .map_err(preset_store_error)?;
             if page.items.is_empty() {
                 return Ok(found);
             }
@@ -125,7 +125,7 @@ impl<P: Ports> App<P> {
                 match store.delete_team_preset(owner, &item.id, None).await {
                     Ok(()) => gone += 1,
                     Err(TeamPresetStoreError::NotFound) => {}
-                    Err(e) => return Err(store_error(e)),
+                    Err(e) => return Err(preset_store_error(e)),
                 }
             }
             found += gone;
@@ -211,13 +211,21 @@ impl<P: Ports> App<P> {
         let stored = self.get_team_preset(who, id).await?;
         let preset = stored.preset();
         self.check_member_agents(who, preset).await?;
+        *target = self.lead_target(preset)?;
+        Ok(orch_core::TeamFormedData::from_preset(preset))
+    }
+
+    /// Whom an unaddressed message to the team of `preset` goes to.
+    pub(crate) fn lead_target(
+        &self,
+        preset: &TeamPreset,
+    ) -> Result<orch_core::AgentTarget, AppError> {
         let lead = preset
             .member(preset.lead().as_str())
             .ok_or_else(|| AppError::internal("a team preset's lead is not one of its members"))?;
-        let mut lead_target = lead.target().clone();
-        lead_target.agent_id = self.canonical_agent(&lead_target.agent_id);
-        *target = lead_target;
-        Ok(orch_core::TeamFormedData::from_preset(preset))
+        let mut target = lead.target().clone();
+        target.agent_id = self.canonical_agent(&target.agent_id);
+        Ok(target)
     }
 
     /// Saves a preset of the person's own.
@@ -240,7 +248,7 @@ impl<P: Ports> App<P> {
             match store.insert_team_preset(who.user(), &preset, now).await {
                 Ok(stored) => return Ok(stored),
                 Err(TeamPresetStoreError::Exists) => {}
-                Err(e) => return Err(store_error(e)),
+                Err(e) => return Err(preset_store_error(e)),
             }
         }
         Err(AppError::internal(
@@ -262,7 +270,7 @@ impl<P: Ports> App<P> {
             .store()
             .list_team_presets(who.user(), after, limit)
             .await
-            .map_err(store_error)
+            .map_err(preset_store_error)
     }
 
     /// One preset of the person's own.
@@ -278,7 +286,7 @@ impl<P: Ports> App<P> {
             .store()
             .get_team_preset(who.user(), id)
             .await
-            .map_err(store_error)?
+            .map_err(preset_store_error)?
             .ok_or_else(|| TeamPresetRefusal::NotFound.into())
     }
 
@@ -309,7 +317,7 @@ impl<P: Ports> App<P> {
             .store()
             .replace_team_preset(who.user(), &next, expected, now)
             .await
-            .map_err(store_error)
+            .map_err(preset_store_error)
     }
 
     /// Deletes the person's own preset; with `expected`, only if it is still at that revision.
@@ -326,6 +334,6 @@ impl<P: Ports> App<P> {
             .store()
             .delete_team_preset(who.user(), id, expected)
             .await
-            .map_err(store_error)
+            .map_err(preset_store_error)
     }
 }

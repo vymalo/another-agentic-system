@@ -1,6 +1,6 @@
 # Answering a hand-off
 
-A member's hand-off waits for the person unless the preset says `after` or `auto`. **Only the thread's owner answers it.** Anyone else gets a 404.
+A member's hand-off waits for the person unless the preset says `after` or `auto`. **Only the thread's owner answers it.** Anyone else gets a 404. In a [chat of a shared project](../shared-projects-v1/chats.md#agents-and-teams) it is the person who asked.
 
 The procedure is `decideHandoff(threadId, proposal, body)`. `proposal` is the hand-off's number, from 1, carried by the `vymalo.handoff` card and the `handoff_proposed` event. The body is `{decision, note?, to?}`:
 

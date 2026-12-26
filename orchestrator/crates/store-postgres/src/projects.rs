@@ -1,5 +1,6 @@
 //! `ProjectStore` over Postgres: shared projects, their people and their invitations (ADR 0139). The tables are
-//! `projects`, `project_people` and `project_invitations` (migrations `0096`, `0100`).
+//! `projects`, `project_people` and `project_invitations` (migrations `0096`, `0100`); its agents and teams are a list in its
+//! row (`0102`).
 //!
 //! - **A project is read by one statement**, so it is whole and of one moment.
 //! - **A change holds the project's row** (`FOR UPDATE`) from before it reads until it is kept: of several at once, one
@@ -8,8 +9,8 @@
 
 use jiff::Timestamp;
 use orch_core::{
-    KeptPledge, Project, ProjectFate, ProjectId, ProjectInvitation, ProjectInvitationId,
-    ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole, UserId,
+    KeptPledge, Project, ProjectAgent, ProjectFate, ProjectId, ProjectInvitation,
+    ProjectInvitationId, ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole, UserId,
 };
 use orch_ports::{KeyDigest, ProjectChange, ProjectStore, StoreError};
 use serde::Deserialize;
@@ -68,6 +69,7 @@ type ProjectRow = (
     bool,
     Option<Uuid>,
     bool,
+    serde_json::Value,
     Timestamp,
     Timestamp,
     serde_json::Value,
@@ -88,6 +90,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
         learning,
         offered_to,
         closing,
+        agents,
         created_at,
         updated_at,
         people,
@@ -101,6 +104,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
         learning,
         offered_to: offered_to.map(ProjectPersonId),
         closing,
+        agents: rows_of::<ProjectAgent>(agents)?,
         created_at,
         updated_at,
         people: rows_of::<PersonRow>(people)?
@@ -134,7 +138,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
 macro_rules! read_projects {
     ($rest:literal) => {
         concat!(
-            "SELECT p.id, p.name, p.about, p.chat_memory, p.learning, p.offered_to, p.closing, \
+            "SELECT p.id, p.name, p.about, p.chat_memory, p.learning, p.offered_to, p.closing, p.agents, \
                p.created_at, p.updated_at, \
                (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.joined_at, x.id), '[]') \
                 FROM project_people x WHERE x.project = p.id), \
@@ -256,11 +260,16 @@ async fn write_changes(
     Ok(())
 }
 
+fn agents_of(project: &Project) -> Result<serde_json::Value, StoreError> {
+    serde_json::to_value(&project.agents)
+        .map_err(|_| StoreError::internal("the agents of a project do not encode"))
+}
+
 async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     query(
         "INSERT INTO projects (id, name, about, chat_memory, learning, offered_to, closing, created_at, \
-           updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+           updated_at, agents) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(project.id.0)
     .bind(project.name.as_str())
@@ -271,6 +280,7 @@ async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     .bind(project.closing)
     .bind(to_db(project.created_at))
     .bind(to_db(project.updated_at))
+    .bind(agents_of(project)?)
     .execute(&mut **tx)
     .await
     .map_err(store_err)?;
@@ -309,7 +319,7 @@ async fn change_in(
         Ok(ProjectFate::Keep) => {
             query(
                 "UPDATE projects SET name = $2, about = $3, chat_memory = $4, learning = $5, \
-                   offered_to = $6, updated_at = $7, closing = $8 WHERE id = $1",
+                   offered_to = $6, updated_at = $7, closing = $8, agents = $9 WHERE id = $1",
             )
             .bind(id.0)
             .bind(after.name.as_str())
@@ -319,6 +329,7 @@ async fn change_in(
             .bind(after.offered_to.map(|p| p.0))
             .bind(to_db(after.updated_at))
             .bind(after.closing)
+            .bind(agents_of(&after)?)
             .execute(&mut **tx)
             .await
             .map_err(store_err)?;

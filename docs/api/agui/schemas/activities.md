@@ -51,8 +51,8 @@ The [line](../../shared-projects-v1/line.md) of a shared project suggests where 
           "threadId": { "type": "string", "format": "uuid", "description": "Absent: a new chat" },
           "title": { "type": "string" },
           "readers": { "enum": ["everyone", "only_me"] },
-          "agentId": { "type": "string", "description": "Never sent today" },
-          "teamId": { "type": "string", "description": "Never sent today" },
+          "agentId": { "type": "string", "description": "The project's agent the chat is with, or would start with" },
+          "teamId": { "type": "string", "description": "The same for a team. Never beside `agentId`" },
           "why": { "type": "string", "maxLength": 200 }
         }
       }

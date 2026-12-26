@@ -125,6 +125,11 @@ impl<P: Ports> App<P> {
         // The thread keeps the id it was created with, which may be an alias since (ADR 0049):
         // the roles speak of the canonical one.
         let id = self.agents.canonical(&thread.target.agent_id);
+        // whom a person named in a chat of a project is the project's to let them use (ADR 0139)
+        let named = |chat: &orch_core::ProjectChat| chat.with.is_some();
+        if thread.job.project.as_deref().is_some_and(named) {
+            return self.may_invoke_lent(access, thread).await;
+        }
         access
             .check_scope(Permission::AgentInvoke, &id)
             .map_err(|denied| denied_agent(denied, &id))?;

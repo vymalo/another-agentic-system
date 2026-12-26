@@ -55,6 +55,9 @@ pub const KOMBI: &str = "k-0123456789abcdef01234567-abc123";
 pub const OTHER_KOMBI: &str = "k-0123456789abcdef01234567-xyz789";
 /// A cloud agent whose id says that [`ALICE`] made it.
 pub const ALICES_KOMBI: &str = "k-ff8d9819fc0e12bf0d24892e-abc123";
+/// A cloud agent whose id says that the person `ann-7` made it.
+#[allow(dead_code)]
+pub const ANNS_KOMBI: &str = "k-356deb3c1130fb42ae85304d-abc123";
 pub const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 pub const OLD_KEY: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 pub const OTHER_KEY: &str = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999";
@@ -153,6 +156,7 @@ impl Harness {
             entry(KOMBI, "Reader"),
             entry(OTHER_KOMBI, "Other reader"),
             entry(ALICES_KOMBI, "Alice's reader"),
+            entry(ANNS_KOMBI, "Ann's reader"),
         ]);
         let agent = ScriptedAgent::new();
         let app = Arc::new(

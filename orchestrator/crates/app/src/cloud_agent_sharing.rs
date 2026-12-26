@@ -174,6 +174,12 @@ fn shareable(kind: CloudAgentKind) -> bool {
     }
 }
 
+/// Whether a creator may lend an agent to a shared project (ADR 0139): one they may invite people to, and that does not run
+/// on a model key of theirs.
+pub(crate) fn is_lendable(form: &CloudAgentForm) -> bool {
+    shareable(form.kind) && !orch_core::is_own_model(&form.model)
+}
+
 /// The creator's note as it is kept: trimmed, one line, at most [`MAX_INVITATION_LABEL_CHARS`].
 fn label_of(raw: &str) -> Result<String, AppError> {
     let label = raw.trim();
@@ -222,6 +228,22 @@ impl KombiSharing {
             return Ok(CloudAgentAccess::Member);
         }
         Err(CloudAgentRefusal::NotFound.into())
+    }
+
+    /// The form of the agent `id`, when `owner` made it.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(crate) async fn form_of(
+        &self,
+        owner: &UserId,
+        id: &str,
+    ) -> Result<Option<CloudAgentForm>, AppError> {
+        let Ok(id) = CloudAgentId::parse(id) else {
+            return Ok(None);
+        };
+        let found = self.rows.find(&id).await.map_err(store_error)?;
+        Ok(found.and_then(|(maker, form)| (maker == *owner).then_some(form)))
     }
 
     /// Keeps an invitation of `owner` to their agent `agent`, whose code has the digest `digest`.

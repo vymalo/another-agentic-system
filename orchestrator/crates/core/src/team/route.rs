@@ -22,6 +22,7 @@
 
 use std::collections::BTreeMap;
 
+use super::writer::speaks;
 use super::{
     MemberName, MemberResult, TeamCommand, TeamEvent, TeamLedger, TeamRefusal, fan_in_results,
     member_results, routed_note,
@@ -146,7 +147,7 @@ pub fn routed_turns(events: &[Event], expiry_seconds: u32) -> Result<Vec<RoutedT
             continue;
         };
         match &event.body {
-            EventBody::UserMessage(_) => {
+            body if speaks(body) => {
                 team.person_spoke();
                 // a hand-off that was decided to go, and has not started, is the person's to ask
                 // again: their message came first

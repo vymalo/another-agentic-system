@@ -4,21 +4,23 @@
 //! **One door.** A chat belongs to a key of its project ([`ProjectThreads`]), so every check that asks whether a thread
 //! is the caller's own refuses it. [`App::readable`] and [`App::writable`] are the only two that let a person in, and
 //! they read the people of the project at every call. What a person may do in a chat beside reading and sending it is an
-//! allow-list ([`may_submit`]): tools, comments, forks, links and teams of a chat stay refused.
+//! allow-list ([`may_submit`]): tools, comments, forks, links and changing a team stay refused.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use orch_core::{
-    AgentId, AgentTarget, EventBody, Input, Job, Origin, Project, ProjectChat, ProjectId,
-    ProjectPerson, ProjectPersonId, ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads,
-    ThreadId, ThreadRecord, ThreadState, UserId, may_start_waiting, report,
+    Actor, AgentId, CloudAgentId, Command, EventBody, EventDraft, Input, Job, Origin, Project,
+    ProjectAgentKind, ProjectChat, ProjectChatWith, ProjectId, ProjectPerson, ProjectPersonId,
+    ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads, ThreadId, ThreadRecord,
+    ThreadState, TransitionError, UserId, may_start_waiting, report,
 };
 use orch_ports::{
     Clock, IdGen, MainThread, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles, Ports,
     Principal, ThreadListing, ThreadStore, Topic,
 };
 
+use super::project_agents::ProjectOpening;
 use super::projects::SeenProject;
 use super::{App, ApplyOutcome, LOG_PAGE};
 use crate::{Access, AppError, Permission, Requester, Resource};
@@ -92,6 +94,8 @@ pub struct ProjectThread {
     pub record: ThreadRecord,
     /// Who reads it.
     pub readers: ProjectReaders,
+    /// Whom of the project's own agents and teams it is with. `None` for a normal chat.
+    pub with: Option<ProjectChatWith>,
     /// Who started it.
     pub started_by: ProjectPersonId,
     /// How many messages wait for their turn.
@@ -105,6 +109,7 @@ impl ProjectThread {
         let chat = record.job.project.as_ref()?;
         Some(ProjectThread {
             readers: threads.readers(),
+            with: chat.with.clone(),
             started_by: chat.started_by,
             waiting: chat.waiting.len(),
             record,
@@ -354,6 +359,34 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// The team thread `id` for the caller's answer to a hand-off or a checkpoint, and the name the log knows them by: its
+    /// owner, or in a chat of a project the person who asked. `goes_on`: the answer starts an agent's work, which a paused
+    /// project does not.
+    pub(super) async fn answerable(
+        &self,
+        who: &impl Requester,
+        id: ThreadId,
+        goes_on: bool,
+    ) -> Result<(ThreadRecord, UserId), AppError> {
+        let access = self.access(who);
+        let (record, seat) = self.writable(&access, id).await?;
+        let Some(seat) = seat else {
+            // `for_writing` is the owner's scope; this says it again where the rule is stated.
+            if &record.owner != who.user() {
+                return Err(AppError::NotFound);
+            }
+            return Ok((record, who.user().clone()));
+        };
+        let asker = record.job.project.as_ref().map(|chat| chat.asker);
+        if asker != Some(seat.me.id) {
+            return Err(TransitionError::NotTheAsker.into());
+        }
+        if goes_on && seat.project.paused().is_some() {
+            return Err(TransitionError::ProjectPaused.into());
+        }
+        Ok((record, UserId::new(&seat.me.id.to_string())))
+    }
+
     /// What starts the next waiting message of `thread`, when one could start now: who is gone and whether the project is
     /// paused, as they are now. A project that is gone starts nothing.
     ///
@@ -481,7 +514,10 @@ impl<P: Ports> App<P> {
                 self.erase_threads_of(&thread.owner).await?;
                 return Ok(());
             }
-        } else if closed || !is_in(project.as_ref(), chat.asker) {
+        } else if closed
+            || !is_in(project.as_ref(), chat.asker)
+            || !self.is_with_its_own(&thread).await?
+        {
             self.stop_asker(&thread, chat.asker).await?;
         }
         let gone = gone_of(project.as_ref(), chat);
@@ -729,18 +765,19 @@ impl<P: Ports> App<P> {
         Ok((seen, Some(chat.readers)))
     }
 
-    /// `createProjectThread`: an empty chat with the agent a job starts on when nobody names one. The first message is the
-    /// app's to send.
+    /// `createProjectThread`: an empty chat with `with`, an agent or a team of the project's own, or with the agent a job
+    /// starts on when nobody is named. The first message is the app's to send.
     ///
     /// # Errors
-    /// [`ProjectRefusal::Invalid`] for a title that cannot be used, and those of [`App::list_projects`] and
-    /// [`open_project_thread`](Self::open_project_thread).
+    /// [`ProjectRefusal::Invalid`] for a title that cannot be used, and those of [`App::list_projects`],
+    /// `opening_with` and [`open_project_thread`](Self::open_project_thread).
     pub async fn create_project_thread(
         &self,
         who: &Principal,
         id: &str,
         readers: ProjectReaders,
         title: Option<&str>,
+        with: Option<(ProjectAgentKind, &str)>,
     ) -> Result<ProjectThread, AppError> {
         self.projects_for_change(who).await?;
         let SeenProject { project, me } = self.get_project(who, id).await?;
@@ -748,11 +785,15 @@ impl<P: Ports> App<P> {
             .map(orch_core::check_title)
             .transpose()
             .map_err(|_| ProjectRefusal::Invalid("title"))?;
-        let agent = self.default_agent(who).await.ok_or(AppError::NotFound)?;
+        let opening = match with {
+            Some((kind, named)) => self.opening_with(who, &project, kind, named).await?,
+            None => {
+                let agent = self.default_agent(who).await.ok_or(AppError::NotFound)?;
+                ProjectOpening::with_nobody_named(agent)
+            }
+        };
         let threads = ProjectThreads::of(project.id, me.id, readers);
-        let mut record = self
-            .open_project_thread(who, threads, me.id, &agent)
-            .await?;
+        let mut record = self.open_project_chat(who, threads, me.id, opening).await?;
         if let Some(title) = title {
             // the person's word, which nothing replaces: logged as a rename is
             let rename = Input::Rename {
@@ -779,16 +820,37 @@ impl<P: Ports> App<P> {
         person: ProjectPersonId,
         agent: &AgentId,
     ) -> Result<ThreadRecord, AppError> {
+        let opening = ProjectOpening::with_nobody_named(agent.clone());
+        self.open_project_chat(who, threads, person, opening).await
+    }
+
+    /// [`open_project_thread`](Self::open_project_thread) with whom a person named, checked by the caller as `opening_with`
+    /// does. A team is in the first commit, so that no message ever finds a chat of one agent.
+    async fn open_project_chat(
+        &self,
+        who: &Principal,
+        threads: ProjectThreads,
+        person: ProjectPersonId,
+        opening: ProjectOpening,
+    ) -> Result<ThreadRecord, AppError> {
+        self.check_opening(&opening)?;
+        let ProjectOpening {
+            mut target,
+            team,
+            with,
+        } = opening;
         let access = self.access(who);
         access
             .check(Permission::ThreadWrite, &Resource::Anything)
             .map_err(|_| AppError::missing_permission(Permission::ThreadWrite))?;
-        let agent = self.agents.canonical(agent);
-        let target = AgentTarget {
-            agent_id: agent.clone(),
-            release: None,
-        };
-        self.validate_target(&access, &target).await?;
+        let agent = self.agents.canonical(&target.agent_id);
+        target.agent_id = agent.clone();
+        if CloudAgentId::parse(agent.as_str()).is_err() {
+            self.validate_target(&access, &target).await?;
+        } else if self.resolve_agent(&agent).await?.is_none() {
+            // its maker's, and lent: the registry alone says whether it is there
+            return Err(ProjectRefusal::AgentNotFound.into());
+        }
         self.check_signup(&access, who).await?;
         let owner = threads.owner();
         self.check_thread_limit(&access, &owner).await?;
@@ -805,12 +867,20 @@ impl<P: Ports> App<P> {
         job.thread_edge_client = who.edge_client.clone();
         // the words of several people: an agent is never told that one of them speaks
         job.outside_words = true;
-        job.project = Some(Box::new(ProjectChat::new(person)));
+        let mut chat = ProjectChat::new(person);
+        chat.with = with;
+        job.project = Some(Box::new(chat));
+        let formed = team.map(|formed| {
+            Command::Append(EventDraft {
+                actor: Actor::system(),
+                body: EventBody::TeamFormed(formed),
+            })
+        });
         let commit = self.build_commit(
             &target,
             ThreadState::Done,
             Some(job),
-            Vec::new(),
+            formed.into_iter().collect(),
             None,
             None,
             now,
@@ -875,6 +945,24 @@ impl<P: Ports> App<P> {
             }
         }
         Ok(())
+    }
+
+    /// Stops what an agent or a team that `project` does not have any more works on. What this does not reach is the next
+    /// pass's to stop ([`settle_projects`](Self::settle_projects)), and the dispatcher sends nothing more to it meanwhile.
+    pub(super) async fn stop_what_is_not_lent(&self, project: &Project) {
+        let stop = async {
+            for owner in Self::thread_owners(project) {
+                for thread in self.all_threads(&owner).await? {
+                    if !thread.state.is_terminal() && !self.is_with_its_own(&thread).await? {
+                        self.settle_project_thread(thread.id).await?;
+                    }
+                }
+            }
+            Ok::<(), AppError>(())
+        };
+        if let Err(error) = stop.await {
+            tracing::warn!(project = %project.id, error = %report(&error), "the runs of an agent that is out of a shared project could not all be stopped; the next pass tries again");
+        }
     }
 
     /// Stops what `user` asked in every project they are in, as [`sweep_project_person`](Self::sweep_project_person) does.

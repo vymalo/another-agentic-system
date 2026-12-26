@@ -1,8 +1,8 @@
 # Shared projects
 
-[Index](../reference.md). Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md).
+[Index](../reference.md). In work: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md).
 
-Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`.
+Chats, agents and documents several people use. Off without the `projects` section: every procedure answers 404 `projects_off`.
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

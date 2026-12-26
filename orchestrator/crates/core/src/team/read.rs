@@ -18,7 +18,7 @@ use std::str::FromStr;
 
 use super::TeamRoster;
 use super::push::{clean, one_line};
-use crate::event::{Event, EventBody};
+use crate::event::{Delivery, Event, EventBody};
 use crate::fork::{HistoryEntry, HistoryRole, render_entry, safe_name};
 use crate::ids::ThreadId;
 use crate::thread::ThreadRecord;
@@ -335,6 +335,10 @@ impl StepsFold {
                 if let Some(result) = d.result.as_deref() {
                     self.add(format!("@{} [result]", d.member), result);
                 }
+            }
+            // it is for a later turn, and nobody answers it now (ADR 0139)
+            EventBody::UserMessage(d) if d.delivery == Some(Delivery::Wait) => {
+                self.add("person [waits for its turn]".to_owned(), &d.text);
             }
             EventBody::UserMessage(d) => self.add("person".to_owned(), &d.text),
             EventBody::AgentMessage(d) if d.is_final => {

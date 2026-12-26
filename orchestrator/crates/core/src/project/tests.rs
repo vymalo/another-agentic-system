@@ -385,6 +385,45 @@ fn an_erased_account_leaves_no_name_and_takes_its_own_projects() {
 }
 
 #[test]
+fn a_member_adds_agents_and_only_they_and_who_manages_take_them_out() {
+    let mut p = full();
+    let (ana, mia, moe) = (user("ana"), user("mia"), user("moe"));
+    let (agent, team) = (ProjectAgentKind::Agent, ProjectAgentKind::Team);
+    let ids = |p: &Project| p.agents.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+    p.add_agent(&mia, agent, "k-1", at(1)).unwrap();
+    p.add_agent(&mia, agent, "k-1", at(2)).unwrap();
+    p.add_agent(&ana, team, "t-1", at(3)).unwrap();
+    assert_eq!(ids(&p), ["k-1", "t-1"], "a second call changes nothing");
+    let kept = p.agent(agent, "k-1").unwrap();
+    assert_eq!((kept.added_by, kept.added_at), (person_id(3), at(1)));
+    assert_eq!(p.maker_of(kept), Some(&mia));
+    assert!(p.agent(team, "k-1").is_none());
+
+    let stranger = p.add_agent(&user("eve"), agent, "k-2", at(4));
+    assert_eq!(stranger, Err(ProjectRefusal::NotFound));
+    assert_eq!(p.remove_agent(&mia, "t-1"), Err(ProjectRefusal::Forbidden));
+    let none = p.remove_agent(&mia, "k-9");
+    assert_eq!(none, Err(ProjectRefusal::AgentNotFound));
+    p.remove_agent(&mia, "k-1").unwrap();
+    p.add_agent(&moe, agent, "k-3", at(5)).unwrap();
+    p.remove_agent(&ana, "k-3").unwrap();
+    assert_eq!(ids(&p), ["t-1"]);
+
+    for n in 1..MAX_PROJECT_AGENTS {
+        p.add_agent(&moe, agent, &format!("k-m{n}"), at(6)).unwrap();
+    }
+    let full = p.add_agent(&moe, team, "t-2", at(7));
+    assert_eq!(full, Err(ProjectRefusal::AgentLimit));
+    // they are Moe's: they go with Moe, and with an account that is erased
+    let moe_id = p.person_of(&moe).unwrap().id;
+    p.remove(&moe, moe_id, at(8)).unwrap();
+    assert_eq!(ids(&p), ["t-1"]);
+    p.add_agent(&mia, agent, "k-1", at(9)).unwrap();
+    assert_eq!(p.forget(&mia, at(9)), ProjectFate::Keep);
+    assert_eq!(ids(&p), ["t-1"]);
+}
+
+#[test]
 fn nothing_personal_is_in_a_debug() {
     let shown = format!("{:?} {:?}", full(), pledge(1, 5));
     for secret in [

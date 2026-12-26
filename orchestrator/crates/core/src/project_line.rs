@@ -3,7 +3,7 @@
 //! The line is a private thread with an agent that finds the chat a message belongs in. It never sends. Chat titles are
 //! other people's words, so one may hold a trick: [`settle`] therefore takes nothing but a chat's id, the agent's own
 //! suggestion for a **new** chat and its reason from what the agent wrote. The title and the readers of a chat that is there
-//! are the chat's own, and an id the person cannot read becomes a new chat.
+//! are the chat's own, and an id the person cannot read becomes a new chat. An agent or a team is one the project has, or none.
 
 use std::collections::HashSet;
 
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::search::words;
-use crate::{ProjectReaders, ThreadId};
+use crate::{ProjectAgentKind, ProjectChatWith, ProjectReaders, ThreadId};
 
 /// The most chats the line is shown at once.
 pub const MAX_LINE_CHATS: usize = 20;
@@ -38,6 +38,8 @@ pub struct LineChat {
     pub description: Option<String>,
     /// Who reads it.
     pub readers: ProjectReaders,
+    /// The project's agent or team it is with. `None` for a normal chat.
+    pub with: Option<ProjectChatWith>,
     /// Whether an agent is at work in it.
     pub running: bool,
     /// When it changed last.
@@ -96,6 +98,12 @@ pub struct DraftPlace {
     /// Who should read a new chat.
     #[serde(default)]
     pub readers: Option<ProjectReaders>,
+    /// The project's agent for a new chat.
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    /// The project's team for a new chat.
+    #[serde(default)]
+    pub team_id: Option<String>,
     /// Why it fits.
     #[serde(default)]
     pub why: Option<String>,
@@ -112,6 +120,12 @@ pub struct ProjectPlace {
     pub title: String,
     /// Who reads the words there.
     pub readers: ProjectReaders,
+    /// The project's agent the chat is with, or would start with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    /// The project's team the chat is with, or would start with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
     /// Why it fits: the agent's words, untrusted.
     pub why: String,
 }
@@ -232,14 +246,48 @@ pub fn drafted_thread(place: &DraftPlace) -> Option<ThreadId> {
     Uuid::parse_str(id).ok().map(ThreadId)
 }
 
-/// The places the person is shown for `text`, from what the agent drafted and the chats the person **can read now**.
+/// The one agent or team of `lent` that a drafted place names. Naming both names none.
+fn drafted_with<'a>(
+    place: &DraftPlace,
+    lent: &'a [ProjectChatWith],
+) -> Option<&'a ProjectChatWith> {
+    let (kind, id) = match (&place.agent_id, &place.team_id) {
+        (Some(id), None) => (ProjectAgentKind::Agent, id),
+        (None, Some(id)) => (ProjectAgentKind::Team, id),
+        _ => return None,
+    };
+    lent.iter()
+        .find(|with| with.kind == kind && with.id == id.trim())
+}
+
+/// `agentId` and `teamId` of a place with `with`.
+fn ids_of(with: Option<&ProjectChatWith>) -> (Option<String>, Option<String>) {
+    let id_of = |kind| {
+        with.filter(|with| with.kind == kind)
+            .map(|with| with.id.clone())
+    };
+    (
+        id_of(ProjectAgentKind::Agent),
+        id_of(ProjectAgentKind::Team),
+    )
+}
+
+/// The places the person is shown for `text`, from what the agent drafted, the chats the person **can read now** and the
+/// agents and teams the project has now.
 ///
 /// * A place that names one of `readable` is that chat, under the chat's own title and readers.
 /// * Any other is a new chat, whatever it named. Without the agent's word on who reads it, it is the person's alone.
-/// * A place is there once, and a new chat once for each kind of readers. At most [`MAX_PROPOSAL_PLACES`] are kept.
+/// * A new chat is with the one of `lent` it names. Without one it is a normal chat.
+/// * A place is there once, and a new chat once for each kind of readers and each agent or team. At most [`MAX_PROPOSAL_PLACES`] are kept.
 /// * Nothing drafted is one new chat.
-pub fn settle(text: &str, drafts: &[DraftPlace], readable: &[LineChat]) -> Vec<ProjectPlace> {
+pub fn settle(
+    text: &str,
+    drafts: &[DraftPlace],
+    readable: &[LineChat],
+    lent: &[ProjectChatWith],
+) -> Vec<ProjectPlace> {
     let fresh = |draft: &DraftPlace| {
+        let (agent_id, team_id) = ids_of(drafted_with(draft, lent));
         let title = one_line(
             draft.title.as_deref().unwrap_or_default(),
             MAX_PLACE_TITLE_CHARS,
@@ -252,6 +300,8 @@ pub fn settle(text: &str, drafts: &[DraftPlace], readable: &[LineChat]) -> Vec<P
                 title
             },
             readers: draft.readers.unwrap_or(ProjectReaders::OnlyMe),
+            agent_id,
+            team_id,
             why: one_line(
                 draft.why.as_deref().unwrap_or_default(),
                 MAX_PLACE_WHY_CHARS,
@@ -262,14 +312,19 @@ pub fn settle(text: &str, drafts: &[DraftPlace], readable: &[LineChat]) -> Vec<P
     for draft in drafts {
         let known = drafted_thread(draft)
             .and_then(|id| readable.iter().find(|chat| chat.thread == id))
-            .map(|chat| ProjectPlace {
-                thread_id: Some(chat.thread),
-                title: one_line(&chat.title, MAX_PLACE_TITLE_CHARS),
-                readers: chat.readers,
-                why: one_line(
-                    draft.why.as_deref().unwrap_or_default(),
-                    MAX_PLACE_WHY_CHARS,
-                ),
+            .map(|chat| {
+                let (agent_id, team_id) = ids_of(chat.with.as_ref());
+                ProjectPlace {
+                    thread_id: Some(chat.thread),
+                    title: one_line(&chat.title, MAX_PLACE_TITLE_CHARS),
+                    readers: chat.readers,
+                    agent_id,
+                    team_id,
+                    why: one_line(
+                        draft.why.as_deref().unwrap_or_default(),
+                        MAX_PLACE_WHY_CHARS,
+                    ),
+                }
             });
         // A place that named a chat which is not there keeps no word written for that chat.
         let place = known.unwrap_or_else(|| {
@@ -280,7 +335,10 @@ pub fn settle(text: &str, drafts: &[DraftPlace], readable: &[LineChat]) -> Vec<P
             }
         });
         let twice = places.iter().any(|p| {
-            p.thread_id == place.thread_id && (p.thread_id.is_some() || p.readers == place.readers)
+            p.thread_id == place.thread_id
+                && (p.thread_id.is_some()
+                    || (p.readers, &p.agent_id, &p.team_id)
+                        == (place.readers, &place.agent_id, &place.team_id))
         });
         if !twice {
             places.push(place);
@@ -321,6 +379,7 @@ mod tests {
             title: title.to_owned(),
             description: None,
             readers,
+            with: None,
             running: false,
             updated_at: Timestamp::UNIX_EPOCH,
         }
@@ -380,11 +439,13 @@ mod tests {
             ..at(1, "The same trip.")
         };
         assert_eq!(
-            settle("Which day?", &[draft], &readable),
+            settle("Which day?", &[draft], &readable, &[]),
             [ProjectPlace {
                 thread_id: Some(ThreadId(Uuid::from_u128(1))),
                 title: "Trip to the museum".into(),
                 readers: ProjectReaders::Everyone,
+                agent_id: None,
+                team_id: None,
                 why: "The same trip.".into(),
             }]
         );
@@ -402,13 +463,15 @@ mod tests {
                 thread_id: Some(id),
                 ..secret.clone()
             };
-            let places = settle("Which day do we go?", &[draft], &[]);
+            let places = settle("Which day do we go?", &[draft], &[], &[]);
             assert_eq!(
                 places,
                 [ProjectPlace {
                     thread_id: None,
                     title: "Which day do we go?".into(),
                     readers: ProjectReaders::OnlyMe,
+                    agent_id: None,
+                    team_id: None,
                     why: String::new(),
                 }]
             );
@@ -424,7 +487,7 @@ mod tests {
                 Some(ProjectReaders::Everyone),
             )
         };
-        let places = settle("words", &[draft], &[]);
+        let places = settle("words", &[draft], &[], &[]);
         assert_eq!(places[0].title, "Day of the trip");
         assert_eq!(places[0].readers, ProjectReaders::Everyone);
         assert_eq!(places[0].why.chars().count(), MAX_PLACE_WHY_CHARS);
@@ -440,13 +503,70 @@ mod tests {
             "w",
             &[at(1, "a"), at(1, "b"), new("N", None), new("M", None)],
             &readable,
+            &[],
         );
         assert_eq!(twice.len(), 2);
         assert_eq!(twice[0].why, "a");
         assert_eq!(twice[1].title, "N");
         let many: Vec<DraftPlace> = (1..=6).map(|n| at(n, "")).collect();
-        assert_eq!(settle("w", &many, &readable).len(), MAX_PROPOSAL_PLACES);
-        assert_eq!(settle("w", &[], &readable).len(), 1);
+        assert_eq!(
+            settle("w", &many, &readable, &[]).len(),
+            MAX_PROPOSAL_PLACES
+        );
+        assert_eq!(settle("w", &[], &readable, &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_new_chat_is_with_an_agent_the_project_has_and_one_that_is_there_with_its_own() {
+        let with = |kind, id: &str| ProjectChatWith {
+            kind,
+            id: id.to_owned(),
+        };
+        let lent = [
+            with(ProjectAgentKind::Agent, "guide"),
+            with(ProjectAgentKind::Team, "duo"),
+        ];
+        let naming = |agent: Option<&str>, team: Option<&str>| DraftPlace {
+            agent_id: agent.map(str::to_owned),
+            team_id: team.map(str::to_owned),
+            ..new("Trip", None)
+        };
+        let ids = |drafts: &[DraftPlace], readable: &[LineChat]| -> Vec<_> {
+            let places = settle("w", drafts, readable, &lent).into_iter();
+            places.map(|p| (p.agent_id, p.team_id)).collect()
+        };
+        let guide = (Some("guide".to_owned()), None);
+        let duo = (None, Some("duo".to_owned()));
+        assert_eq!(
+            ids(
+                &[
+                    naming(Some("guide"), None),
+                    naming(None, Some("duo")),
+                    naming(None, None),
+                    naming(Some(" guide "), None),
+                ],
+                &[]
+            ),
+            [guide, duo.clone(), (None, None)]
+        );
+        // one the project does not have, one of the wrong kind, and both at once: a normal chat
+        for draft in [
+            naming(Some("else"), None),
+            naming(Some("duo"), None),
+            naming(Some("guide"), Some("duo")),
+        ] {
+            assert_eq!(ids(&[draft], &[]), [(None, None)]);
+        }
+        // a chat that is there stays with its own, whatever the agent wrote
+        let mut there = chat(1, "Trip", ProjectReaders::Everyone);
+        there.with = Some(with(ProjectAgentKind::Team, "duo"));
+        let draft = DraftPlace {
+            agent_id: Some("guide".into()),
+            ..at(1, "")
+        };
+        assert_eq!(ids(std::slice::from_ref(&draft), &[there]), [duo]);
+        // and one the person cannot read keeps nothing of what was written for it
+        assert_eq!(ids(&[draft], &[]), [(None, None)]);
     }
 
     #[test]
@@ -493,7 +613,7 @@ mod tests {
 
     #[test]
     fn a_proposal_is_written_as_the_contract_says_and_debug_holds_no_words() {
-        let places = settle("Which day?", &[new("Trip", None)], &[]);
+        let places = settle("Which day?", &[new("Trip", None)], &[], &[]);
         let proposal = ProjectProposal {
             id: Uuid::from_u128(1),
             text: "Which day?".into(),

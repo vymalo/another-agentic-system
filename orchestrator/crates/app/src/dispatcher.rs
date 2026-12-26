@@ -1207,7 +1207,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         {
             match self
                 .app
-                .check_still_invited(&thread.owner, &binding.agent_id)
+                .check_still_invited(&thread, &binding.agent_id)
                 .await
             {
                 Ok(()) => {}
