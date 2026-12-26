@@ -670,7 +670,8 @@ impl Follow {
             }
             EngineEvent::Ended(info) => self.state(&info),
             // Artifacts, progress, the resource report and an answered approval say nothing the port
-            // carries for a local agent yet.
+            // carries for a local agent yet. Nor does a piece of a drawing (`RunEvent::SurfaceDelta`): with
+            // no artifact to take its place, it would appear and then be taken away.
             _ => {}
         }
     }
