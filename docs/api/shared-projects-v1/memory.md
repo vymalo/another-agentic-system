@@ -59,6 +59,10 @@ The [`project` claim](../person-v1/project.md) says it, read from the project at
 - A person who is out of the project is named to no agent.
 - No linked account of the person is named in a project.
 
+## Reading
+
+Every person in the project reads what its agents learned, with [the lessons calls](../memory-v1/lessons.md) and `place=project`. The agent decides who may delete: a member only what came from their own runs, the owner and managers anything.
+
 ## Deleting
 
 The orchestrator asks every agent the registry lists, after the chats are gone and before the project is. It does the same when the owner erases their account. Asking twice is harmless.

@@ -1,6 +1,6 @@
 # Memory
 
-[Index](../reference.md).
+[Index](../reference.md). More: [what agents learned](memory-lessons.md).
 
 A person's own notes and which agents may read and write them. Off unless the deployment sets `memory`; see [a person's memory](../memory-v1.md).
 

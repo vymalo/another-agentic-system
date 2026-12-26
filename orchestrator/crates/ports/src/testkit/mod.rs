@@ -98,6 +98,7 @@ macro_rules! thread_store_conformance {
             a_fair_claim_keeps_the_place_of_a_row_whose_lease_lapsed
             a_fifo_claim_takes_the_oldest_rows_whoever_they_are_for
             retry_not_claimable_before_due complete_outcomes mark_sent_is_atomic
+            a_context_names_its_thread_to_its_owners_alone
             the_binding_adopts_the_agents_context_once
             skip_unsent_delegates a_commit_can_skip_the_unsent_delegates_it_supersedes
             steer_rows_claim_beside_an_inflight_delegate

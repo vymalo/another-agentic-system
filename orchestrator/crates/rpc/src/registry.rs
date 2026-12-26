@@ -368,6 +368,10 @@ pub mod identity_table {
         unary delete_my_memory = "deleteMyMemory" Delete "/api/me/memories/{memoryId}" query [] headers [] body false;
         unary get_my_memory_settings = "getMyMemorySettings" Get "/api/me/memory-settings" query [] headers [] body false;
         unary put_my_memory_settings = "putMyMemorySettings" Put "/api/me/memory-settings" query [] headers [] body true;
+        unary list_my_lesson_places = "listMyLessonPlaces" Get "/api/me/lesson-places" query [] headers [] body false;
+        unary list_my_lessons = "listMyLessons" Get "/api/me/lessons" query ["place", "placeId", "search", "cursor", "limit"] headers [] body false;
+        unary forget_my_lesson = "forgetMyLesson" Delete "/api/me/lessons/{lessonId}" query ["place", "placeId"] headers [] body false;
+        unary forget_my_lessons = "forgetMyLessons" Delete "/api/me/lessons" query ["place", "placeId"] headers [] body false;
         unary put_thread_memory = "putThreadMemory" Put "/api/threads/{threadId}/memory" query [] headers [] body true;
     }
 }

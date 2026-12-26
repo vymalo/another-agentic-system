@@ -13,11 +13,11 @@ use orch_core::{
 
 use crate::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
-    Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal,
-    OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, PurgeClaim,
-    Received, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows,
-    SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark,
+    Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
+    InboxLease, InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord,
+    OutboxFinal, OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place,
+    PurgeClaim, Received, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
+    SearchRows, SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark,
     ThreadChangePage, ThreadChanges, ThreadListing, ThreadSearch, ThreadStore, UsageBackfill,
     UsageLedger,
 };
@@ -2211,6 +2211,33 @@ impl ThreadStore for MemoryStore {
         Ok(self
             .inner
             .with(|state| state.threads.get(&thread).map(|e| e.binding.clone())))
+    }
+
+    async fn threads_of_contexts(
+        &self,
+        owners: &[UserId],
+        contexts: &[String],
+    ) -> Result<Vec<ContextThread>, StoreError> {
+        Ok(self.inner.with(|state| {
+            let mut found = Vec::new();
+            for (thread_id, entry) in &state.threads {
+                if !owners.contains(&entry.record.owner) {
+                    continue;
+                }
+                let own = (&entry.binding.context_id, &entry.binding.agent_id);
+                let members = entry.members.values().map(|m| (&m.context_id, &m.agent_id));
+                for (context, agent_id) in std::iter::once(own).chain(members) {
+                    if let Some(context_id) = context.as_ref().filter(|c| contexts.contains(c)) {
+                        found.push(ContextThread {
+                            context_id: context_id.clone(),
+                            thread_id: *thread_id,
+                            agent_id: agent_id.clone(),
+                        });
+                    }
+                }
+            }
+            found
+        }))
     }
 
     async fn claim_outbox(

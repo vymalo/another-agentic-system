@@ -1,5 +1,6 @@
-//! `forgetAll` of `memory/v1` for a deleted project (ADR 0139, `docs/api/shared-projects-v1/memory.md`), against an
-//! agent over real HTTP: what the card must offer, what the message says, and what counts as an answer.
+//! `memory/v1` against an agent over real HTTP: `forgetAll` for a deleted project (ADR 0139,
+//! `docs/api/shared-projects-v1/memory.md`), and what it learned (`docs/api/memory-v1/lessons.md`). What the card must
+//! offer, what the message says, and what counts as an answer.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::sync::Arc;
@@ -19,7 +20,10 @@ use orch_core::{
 use orch_identity::{
     Expect, IdentityIssuer, IdentityKeys, PublicKeys, SigningKey, SubjectKey, verify,
 };
-use orch_ports::{AgentClient, AgentEndpoint, AgentError, AgentTransport, PersonStamp, Wire};
+use orch_ports::{
+    AgentClient, AgentEndpoint, AgentError, AgentTransport, LessonAnswer, LessonCall, LessonPlace,
+    LessonTier, PersonStamp, Wire,
+};
 use secrecy::SecretString;
 use serde_json::{Value, json};
 
@@ -114,13 +118,17 @@ async fn forget(
     issuer: Option<Arc<IdentityIssuer>>,
     ep: &AgentEndpoint,
 ) -> Result<Option<u64>, AgentError> {
-    let client = A2aAgentClient::new(A2aConfig {
+    let client = client(issuer);
+    client.forget_project(ep, &person(), &grant()).await
+}
+
+fn client(issuer: Option<Arc<IdentityIssuer>>) -> A2aAgentClient {
+    A2aAgentClient::new(A2aConfig {
         use_system_proxy: false,
         identity: issuer,
         ..A2aConfig::default()
     })
-    .unwrap();
-    client.forget_project(ep, &person(), &grant()).await
+    .unwrap()
 }
 
 fn person() -> PersonStamp {
@@ -237,4 +245,156 @@ async fn only_an_agent_that_says_how_much_it_forgot_has_forgotten() {
     // and one whose card cannot be read may hold some
     let gone = a2a("http://127.0.0.1:1/.well-known/agent-card.json".to_owned());
     assert!(forget(Some(issuer()), &gone).await.is_err());
+}
+
+const ALL: [&str; 4] = ["places", "list", "forget", "forgetAll"];
+
+/// The card of an agent that calls itself `coder-1`.
+fn learns(project: bool) -> Value {
+    let mut listed = extensions(json!(ALL), project);
+    listed[1]["params"]["agent"] = json!("coder-1");
+    listed
+}
+
+/// What the agent of `card` that answers `data` says to `call`, and the request it was sent.
+async fn asks(
+    card: Value,
+    call: LessonCall,
+    data: Value,
+) -> (Result<Option<LessonAnswer>, AgentError>, Option<Value>) {
+    let grant = match call.place() {
+        Some(LessonPlace::Project(_)) => grant(),
+        _ => grant().with_project(None),
+    };
+    let (agent, ep) = agent(card, task("TASK_STATE_COMPLETED", data)).await;
+    let answer = client(Some(issuer()))
+        .lesson_call(&ep, &person(), &grant, call)
+        .await;
+    let sent = agent.seen.get();
+    assert!(sent.len() <= 1, "one message");
+    let request = sent
+        .first()
+        .map(|(_, call)| call["params"]["message"]["metadata"][MEMORY_EXTENSION].clone());
+    (answer, request)
+}
+
+fn list(place: LessonPlace) -> LessonCall {
+    LessonCall::List {
+        place,
+        search: None,
+        cursor: None,
+    }
+}
+
+fn entry() -> Value {
+    json!({
+        "id": "l-1", "tier": "shared", "rootCause": "helm waits", "remedy": "set a timeout",
+        "rationale": "twice", "conversations": 2.0,
+        "sources": [{"conversation": "c-1", "at": "2026-12-01T10:00:00Z"}],
+        "created": "2026-12-01T10:00:00Z", "updated": "2026-12-02T10:00:00Z", "canForget": true
+    })
+}
+
+#[tokio::test]
+async fn an_agent_is_asked_what_it_learned() {
+    let call = LessonCall::List {
+        place: LessonPlace::Own,
+        search: Some("helm".to_owned()),
+        cursor: Some("n-1".to_owned()),
+    };
+    let data = json!({"entries": [entry()], "next": "n-2"});
+    let (answer, request) = asks(learns(false), call, data).await;
+    assert_eq!(
+        request.unwrap(),
+        json!({
+            "op": "list", "place": {"kind": "agent", "id": "coder-1"},
+            "search": "helm", "cursor": "n-1"
+        })
+    );
+    let Some(LessonAnswer::Page { lessons, next }) = answer.unwrap() else {
+        panic!("a page");
+    };
+    assert_eq!(next.as_deref(), Some("n-2"));
+    let [lesson] = lessons.as_slice() else {
+        panic!("one lesson");
+    };
+    assert_eq!(
+        (lesson.tier, lesson.conversations, lesson.can_forget),
+        (LessonTier::Shared, 2, true)
+    );
+    assert_eq!(lesson.sources[0].context, "c-1");
+    assert_eq!(lesson.root_cause, "helm waits");
+    assert!(
+        !format!("{lesson:?}").contains("helm"),
+        "its words are in no log"
+    );
+
+    let held = json!({"places": [
+        {"place": {"kind": "person"}, "count": 3},
+        {"place": {"kind": "agent", "id": "somebody-else"}, "count": 9},
+        {"place": {"kind": "agent", "id": "coder-1"}, "count": 2},
+    ]});
+    let (answer, _) = asks(learns(false), LessonCall::Counts, held.clone()).await;
+    let counts = |person, own| Some(LessonAnswer::Counts { person, own });
+    assert_eq!(answer.unwrap(), counts(3, Some(2)));
+    // the card does not say which place is its own
+    let unnamed = extensions(json!(ALL), false);
+    let (answer, _) = asks(unnamed.clone(), LessonCall::Counts, held).await;
+    assert_eq!(answer.unwrap(), counts(3, None));
+    let (answer, request) = asks(unnamed, list(LessonPlace::Own), json!({"entries": []})).await;
+    assert_eq!((answer.unwrap(), request), (None, None));
+}
+
+#[tokio::test]
+async fn an_agent_is_asked_to_forget_what_it_learned() {
+    let place = LessonPlace::Project(project());
+    let one = || LessonCall::Forget {
+        place,
+        id: "l-1".to_owned(),
+    };
+    let at = json!({"kind": "project", "id": project()});
+    let (answer, request) = asks(learns(true), one(), json!({"forgotten": true})).await;
+    assert_eq!(answer.unwrap(), Some(LessonAnswer::Forgotten(1)));
+    assert_eq!(
+        request.unwrap(),
+        json!({"op": "forget", "place": at, "id": "l-1"})
+    );
+    let all = LessonCall::ForgetAll { place };
+    let (answer, request) = asks(learns(true), all, json!({"forgotten": 4})).await;
+    assert_eq!(answer.unwrap(), Some(LessonAnswer::Forgotten(4)));
+    assert_eq!(request.unwrap(), json!({"op": "forgetAll", "place": at}));
+    // an agent that never learned of a project is sent nothing
+    let (answer, request) = asks(learns(false), one(), json!({"forgotten": true})).await;
+    assert_eq!((answer.unwrap(), request), (None, None));
+}
+
+#[tokio::test]
+async fn an_answer_that_is_not_the_contracts_is_no_answer() {
+    let with = |member: &str, value: Value| {
+        let mut entry = entry();
+        entry[member] = value;
+        json!({"entries": [entry]})
+    };
+    let too_many = vec![entry(); 101];
+    for data in [
+        json!({}),
+        json!({"entries": [], "next": 3}),
+        json!({ "entries": too_many }),
+        with("tier", json!("mine")),
+        with("updated", json!("yesterday")),
+        with("canForget", Value::Null),
+        with("conversations", json!(-1)),
+    ] {
+        let (answer, _) = asks(learns(false), list(LessonPlace::Person), data.clone()).await;
+        let error = answer.unwrap_err().to_string();
+        assert!(!error.contains("helm"), "{error}");
+    }
+    let forget = LessonCall::Forget {
+        place: LessonPlace::Person,
+        id: "l-1".to_owned(),
+    };
+    let (answer, _) = asks(learns(false), forget, json!({"forgotten": 1})).await;
+    assert!(answer.is_err());
+    let (answer, _) = asks(learns(false), LessonCall::Counts, json!({"places": [{}]})).await;
+    assert!(answer.is_err());
 }

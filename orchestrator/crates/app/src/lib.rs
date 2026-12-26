@@ -78,6 +78,10 @@ pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
 };
 pub use app::{
+    DEFAULT_LESSON_PAGE, LessonThread, LessonsForgotten, LessonsOf, LessonsPage, LessonsPlace,
+    LessonsPlaces, ListedLesson, MAX_LESSON_PAGE,
+};
+pub use app::{
     DEFAULT_MEMORY_PAGE, MAX_MEMORY_AGENT_BYTES, MAX_MEMORY_AGENTS, MAX_MEMORY_PAGE, MemoryPage,
     MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
 };

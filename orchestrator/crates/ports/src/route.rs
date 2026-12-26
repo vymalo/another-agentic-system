@@ -4,8 +4,8 @@ use orch_core::IdentityGrant;
 
 use crate::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
-    AgentTransport, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendRequest,
-    TaskHandle, TaskSnapshot,
+    AgentTransport, LessonAnswer, LessonCall, PersonStamp, ScheduleAnswer, ScheduleCall,
+    ScheduledFiring, SendRequest, TaskHandle, TaskSnapshot,
 };
 
 /// Which of the two clients an endpoint belongs to. The only place that reads
@@ -107,6 +107,19 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
         }
     }
 
+    async fn lesson_call(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        call: LessonCall,
+    ) -> Result<Option<LessonAnswer>, AgentError> {
+        match route(ep) {
+            Route::A2a => self.a2a.lesson_call(ep, person, grant, call).await,
+            Route::Local => self.local.lesson_call(ep, person, grant, call).await,
+        }
+    }
+
     async fn schedule_call(
         &self,
         ep: &AgentEndpoint,
@@ -187,6 +200,7 @@ mod tests {
                 | Call::Cancel { .. }
                 | Call::Find { .. }
                 | Call::ForgetProject { .. }
+                | Call::Lessons { .. }
                 | Call::Schedule { .. }
                 | Call::Firings { .. } => None,
             })

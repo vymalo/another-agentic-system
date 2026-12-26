@@ -55,6 +55,7 @@ const INTS: &[(&str, &str)] = &[
     ("listSkillMarketplace", "offset"),
     ("listMyMemories", "limit"),
     ("listMyMemories", "offset"),
+    ("listMyLessons", "limit"),
     ("getThreadHistory", "before"),
     ("getThreadHistory", "limit"),
     ("getThreadHistory", "since"),

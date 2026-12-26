@@ -937,6 +937,17 @@ pub struct AgentBinding {
     pub revision: Option<String>,
 }
 
+/// The thread an A2A context belongs to ([`ThreadStore::threads_of_contexts`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextThread {
+    /// The context, as the agent assigned it.
+    pub context_id: String,
+    /// The thread.
+    pub thread_id: ThreadId,
+    /// The agent that works in the thread under this context.
+    pub agent_id: AgentId,
+}
+
 /// The order [`ThreadStore::claim_outbox`] takes the rows that are due in (ADR 0066). The rows that
 /// may be claimed at all are the same under both; only the choice among them differs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1773,6 +1784,15 @@ pub trait ThreadStore:
         &self,
         thread: ThreadId,
     ) -> impl Future<Output = Result<Option<AgentBinding>, StoreError>> + Send;
+
+    /// Which threads kept under one of `owners` hold which of `contexts`: the thread's own binding and
+    /// those of its team's members. A context of a thread under any other key is left out, as one that
+    /// never existed is, so an agent that names one learns nothing. In no order.
+    fn threads_of_contexts(
+        &self,
+        owners: &[UserId],
+        contexts: &[String],
+    ) -> impl Future<Output = Result<Vec<ContextThread>, StoreError>> + Send;
 
     /// Claims up to `limit` rows: `pending` and due, or `inflight` with an
     /// expired lease (`lease_until <= now`). A delegate row is claimable only if no older
