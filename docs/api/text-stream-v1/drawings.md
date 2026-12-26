@@ -2,6 +2,8 @@
 
 Part of [text stream (v1)](../text-stream-v1.md). An agent can send an interface **while its model is still writing it**. The person sees the first blocks early, and tables and cards grow entry by entry.
 
+**Status:** built in the orchestrator, and in Adam since v0.46.0, the pinned version. *Verified 2026-12-26* with a scripted model: one `show` call reached the AG-UI stream as three early surfaces and the whole one. A local agent in the orchestrator's process sends no drawings.
+
 A drawing is a stream with `"kind": "a2ui"`. Its whole text is **lines**. Each line is one A2UI v1.0 message as JSON and ends with a line feed:
 
 ```text
