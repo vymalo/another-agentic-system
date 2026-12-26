@@ -268,7 +268,11 @@ x-orchestrator-env: &orchestrator-env
 # model still writes it), #1100 to #1109 (memory per verified person and `memory/v1`, off without `A2A_MEMORY`) and #1111 (a project owner's pledge
 # goes to the model gateway). No file under dev/coder/ changed. *Verified 2026-12-26* against the anonymous ghcr API: `sha-63e9862` answers 200 with
 # the digest below, and its `linux/amd64` config names that revision. *Unverified*: the image itself was not pulled.
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-63e9862@sha256:2a5fa1aeb0e1301523a16355197e61f15ff7ae338edf23ac72e1c3599026e3f8
+# `d250229` is adam-rs v0.47.0 (the release commit). Since v0.46.0 it brings adam-rs #1112, #1114, #1115 and #1116 (memory that is kept apart per
+# project, its settings off here), #1117 (which limit of a shared project stopped a run), #1118 (the loader of attached tools says that it does not
+# search the web) and #1119 (`current_date:` of an agent's folder). No file under dev/coder/ changed. *Verified 2026-12-26* against the anonymous
+# ghcr API: `sha-d250229` answers 200 with the digest below. *Unverified*: the image itself was not pulled.
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-d250229@sha256:53e719fcff97b9f6628026b8b25e8279ce61041d261cc280fecdc883213731e3
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.
