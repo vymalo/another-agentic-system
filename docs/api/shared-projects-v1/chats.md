@@ -13,7 +13,8 @@ A chat `everyone` reads never becomes `only_me`. An `only_me` chat gets into the
 
 ## Several people in one chat
 
-- Each message carries its writer's own signature and `personId`.
+- Each message carries its writer's own signature and `personId`: `metadata["vymalo.person"]` on its `TEXT_MESSAGE_START`.
+- The same key on a `RUN_STARTED` names whom the run works for. An id that `listProjectPeople` does not name is a former member.
 - A message from another person never steers the run that is on. It waits its turn.
 - Only the person who asked answers the run's approvals and questions.
 - A run reaches nothing personal: no linked account, no tool server, memory or device of the person's own.

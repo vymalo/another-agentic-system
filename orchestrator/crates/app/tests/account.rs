@@ -936,6 +936,7 @@ mod model_keys {
                         orch_app::KombiSharing::new(
                             orch_ports::memory::MemoryCloudAgentStore::new(),
                         ),
+                        orch_app::Projects::new(orch_ports::memory::MemoryProjectStore::new()),
                     )),
                     ..AppConfig::default()
                 },

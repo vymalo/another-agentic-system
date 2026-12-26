@@ -15,6 +15,8 @@
 //! Also here: RFC 8785 ([`canonical`]) and the hashes of `p` ([`hash_of`], [`props_hash`],
 //! [`sha256`]), and [`requires_signature`], who must sign.
 //!
+//! The owner of a shared project signs a pledge in the same envelope, with another payload: [`read_pledge`].
+//!
 //! **Pure**: no I/O, no async, no clock (the caller gives `now`). It never verifies a signature.
 //!
 //! ```
@@ -36,10 +38,12 @@
 mod binding;
 mod envelope;
 mod jcs;
+mod pledge;
 mod presence;
 
 pub use binding::{Binding, Received};
 pub use jcs::{canonical, hash_of, props_hash, sha256};
+pub use pledge::{PLEDGE_TYPE, Pledge, PledgeError, read_pledge};
 pub use presence::{
     Checked, MAX_AGE_SECS, MAX_AHEAD_SECS, MAX_BINDING_LEN, MAX_ENVELOPE_LEN, PresenceError,
     check_presence, requires_signature,

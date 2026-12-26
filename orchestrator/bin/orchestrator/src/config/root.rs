@@ -236,6 +236,9 @@ pub struct Config {
     /// `marketplace` of the configuration file: the skills catalogue, read from its folders at boot. `None`
     /// without the section: both procedures answer `skill_marketplace_off`.
     pub marketplace: Option<orch_config::Marketplace>,
+    /// `projects` of the configuration file (ADR 0139): `Some` only when the section is there. `None`: every procedure of
+    /// a shared project answers `projects_off`.
+    pub projects: Option<orch_config::Projects>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -405,6 +408,7 @@ impl fmt::Debug for Config {
             .field("own_keys", &self.own_keys)
             .field("model_relay", &self.model_relay)
             .field("marketplace", &self.marketplace)
+            .field("projects", &self.projects)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "surface-webhook-github-apps")]
         debug.field("github_apps", &self.github_apps);
@@ -941,6 +945,7 @@ impl Config {
             own_keys: resolved.own_keys,
             model_relay: resolved.model_relay,
             marketplace: resolved.marketplace,
+            projects: resolved.projects,
             provisioner: resolved.provisioner,
             #[cfg(feature = "surface-webhook-github-apps")]
             github_apps: resolved.github_apps,

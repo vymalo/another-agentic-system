@@ -3967,6 +3967,7 @@ dependencies = [
  "orch-cell",
  "orch-core",
  "orch-ports",
+ "orch-prompt-envelope",
  "orch-push-webpush",
  "orch-schedules",
  "orch-signup-hook",

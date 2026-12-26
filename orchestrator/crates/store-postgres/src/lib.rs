@@ -14,6 +14,7 @@
 //!   Its table is made by the same migrations.
 //! - [`PgPendingAuthorizations`]: the OAuth authorizations of those servers that have begun and whose
 //!   callback has not come, by the SHA-256 of the `state`, taken once. Same migrations.
+//! - [`PgProjects`]: shared projects, their people and their invitations (ADR 0139).
 //! - [`PgCloudAgents`]: the row of each person's own cloud agent (ADR 0131) and the advisory lock that makes
 //!   one person's creates and deletes run one at a time. Same migrations.
 //! - [`PgAccountLinks`]: who linked which external account (ADR 0064), one row per person and
@@ -58,6 +59,7 @@ mod owner_map;
 mod pending_authorizations;
 mod person_roles;
 mod profiles;
+mod projects;
 mod prompts;
 mod rate_limit;
 mod run_leases;
@@ -85,6 +87,7 @@ pub use owner_map::{OwnerMove, OwnerRelation, OwnerReport, OwnerUnmapped};
 pub use pending_authorizations::{PENDING_LOCK_TIMEOUT, PgPendingAuthorizations};
 pub use person_roles::PgPersonRoles;
 pub use profiles::PgProfileAssignments;
+pub use projects::PgProjects;
 pub use prompts::{
     LOCK_TIMEOUT as PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, list_sql as prompt_list_sql,
 };

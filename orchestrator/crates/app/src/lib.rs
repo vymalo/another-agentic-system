@@ -19,6 +19,7 @@ mod model_keys;
 pub mod network;
 pub mod parts;
 pub mod pick;
+mod projects;
 mod prompts;
 mod provisioning;
 pub mod reader;
@@ -95,6 +96,7 @@ pub use app::{
     IssuedCloudAgentInvitation, PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told,
     notify_row_id,
 };
+pub use app::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, SeenProject};
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
@@ -144,6 +146,7 @@ pub use orch_user_tools::{
 };
 pub use parts::{PartRequest, THREAD_PARTS_KEY};
 pub use pick::{THREAD_MODEL_KEY, THREAD_REASONING_KEY};
+pub use projects::Projects;
 pub use prompts::{EditPrompt, PromptRefusal, RenderPrompt, RenderedPrompt};
 pub use provisioning::{OUTER_SLACK, PrivateProvisioning, Provisioning};
 pub use reader::{

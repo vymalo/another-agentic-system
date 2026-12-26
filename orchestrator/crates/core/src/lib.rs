@@ -40,6 +40,7 @@ mod notify;
 mod parts;
 mod pick;
 mod pricing;
+mod project;
 pub mod prompt;
 mod prompt_signature;
 mod questions;
@@ -216,6 +217,13 @@ pub use pricing::{
     Micros, ModelKey, ModelPrice, PriceTable, PriceTableError, PriceTableId, PricedModel,
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
     price_month_served,
+};
+pub use project::{
+    FORMER_MEMBER, KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECT_ABOUT_CHARS,
+    MAX_PROJECT_LABEL_CHARS, MAX_PROJECT_NAME_CHARS, MAX_PROJECT_PEOPLE,
+    MAX_PROJECT_PERSON_NAME_CHARS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate,
+    ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause, ProjectPerson,
+    ProjectPersonId, ProjectRefusal, ProjectRole,
 };
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{

@@ -83,6 +83,7 @@ mod model_relay;
 pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
+mod projects;
 mod proof;
 mod safety_stops;
 mod settings;
@@ -120,6 +121,7 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, SeenProject};
 pub(crate) use proof::refuses_started_agent;
 pub use proof::{ProofSettings, ProofStore};
 pub use safety_stops::SafetyStopStats;
@@ -354,6 +356,9 @@ pub struct AppConfig {
     /// every process that answers for a person holds it, a worker included. `None` (the default) lets in the
     /// creator alone, and the procedures of the invitations answer `cloud_agents_off`.
     pub kombi_sharing: Option<crate::KombiSharing>,
+    /// Shared projects (ADR 0139). `None` (the default) has none, and every procedure of a project answers
+    /// `projects_off`.
+    pub projects: Option<crate::Projects>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -471,6 +476,7 @@ impl Default for AppConfig {
             model_keys: None,
             kombi_models: None,
             kombi_sharing: None,
+            projects: None,
             skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,

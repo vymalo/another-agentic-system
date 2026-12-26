@@ -44,6 +44,7 @@ pub mod person_files;
 pub mod person_roles;
 pub mod platform_client_certificates;
 pub mod profiles;
+pub mod project_store;
 pub mod prompt_store;
 pub mod provisioner;
 pub mod rate_limit;
@@ -1917,6 +1918,27 @@ macro_rules! cloud_agent_sharing_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_sharing::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ProjectStore` conformance case. `$make` is a `fn() -> S` that returns a
+/// fresh, empty store.
+#[macro_export]
+macro_rules! project_store_conformance {
+    ($make:path) => {
+        $crate::project_store_conformance!(@cases $make;
+            a_project_reads_back_whole a_refused_change_keeps_nothing
+            a_person_has_the_projects_they_are_in a_digest_finds_its_project
+            a_deleted_project_is_gone one_of_many_takes_an_invitation
+            an_erase_leaves_no_row_of_the_person);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::project_store::$case($make()).await;
             }
         )*
     };

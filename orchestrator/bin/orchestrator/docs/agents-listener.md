@@ -3,7 +3,7 @@
 `server.agentListener` binds a second port that serves the thread tools and nothing else ([ADR 0122](../../../../docs/architecture/09-architecture-decisions.md), [reference](../../../../docs/api/config/listeners/agents-listener.md)). `server.listen` stops serving them: on the agents' port they answer, on the API's port they are a `404`.
 
 - Only a process that serves routes binds it; it drains with the control plane.
-- The log line `the agents' listener serves the thread tools` carries its `addr`. Test: `tests/agent_listener.rs`.
+- The log line `the agents' listener serves what the agents call` carries its `addr`. Test: `tests/agent_listener.rs`.
 - A file in an edge mode with the thread tools and no such listener exits 78. So does a file with `auth.edge`.
 
 ## TLS
