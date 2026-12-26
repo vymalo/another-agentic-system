@@ -51,5 +51,6 @@ stateDiagram-v2
 - [Chats](shared-projects-v1/chats.md)
 - [The line, and what it may suggest](shared-projects-v1/line.md)
 - [The owner's pledge](shared-projects-v1/pledge.md)
+- [The memory](shared-projects-v1/memory.md)
 - [For a service that serves a project](shared-projects-v1/services.md)
 - [Refusals](shared-projects-v1/refusals.md)

@@ -20,12 +20,12 @@ use futures::stream::BoxStream;
 use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, wants_task_read};
 use orch_core::{
     ACCESS_TIER_EXTENSION, APPROVALS_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION,
-    IDENTITY_EXTENSION, KnownExtension, LOCALE_EXTENSION, MENTIONS_EXTENSION, MODEL_PICK_EXTENSION,
-    PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION, REASONING_EXTENSION, SCHEDULES_EXTENSION,
-    STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION,
-    TOOL_APPROVAL_ANSWER_MEDIA_TYPE, TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer,
-    UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery, UiVersion,
-    history_preamble,
+    IDENTITY_EXTENSION, IdentityGrant, KnownExtension, LOCALE_EXTENSION, MENTIONS_EXTENSION,
+    MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION, REASONING_EXTENSION,
+    SCHEDULES_EXTENSION, STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION,
+    THREAD_TOOLS_EXTENSION, TOOL_APPROVAL_ANSWER_MEDIA_TYPE, TRUSTED_COMPONENTS_EXTENSION,
+    TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery,
+    UiVersion, history_preamble,
 };
 use orch_identity::IdentityIssuer;
 use orch_ports::{
@@ -47,8 +47,9 @@ use crate::compact::{CompactTransport, PersonEnvelope};
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card, sandbox_from_card};
 use crate::files::{Fetcher, FileFetch};
-use crate::identity::{identity_from_card, identity_metadata};
+use crate::identity::{identity_from_card, identity_metadata, reads_project, signed};
 use crate::locale::{locale_from_card, locale_metadata};
+use crate::memory;
 use crate::mentions::mentions_metadata;
 use crate::model_relay::relay_metadata;
 use crate::network_tier::{network_metadata, network_tier_from_card};
@@ -1210,20 +1211,16 @@ impl AgentClient for A2aAgentClient {
             &known,
             jiff::Timestamp::now(),
         )?;
-        // Who the person is, signed for this message, only on the A2A wire and only to a card that
-        // lists `identity/v1`; a card that says `required` is sent nothing when it cannot be made
-        // (ADR 0064, `crate::identity`).
-        let identity = if wire_of(&req.endpoint) == Wire::A2a {
-            identity_metadata(
-                self.cfg.identity.as_deref(),
-                &req,
-                &identity_from_card(&card),
-                &Self::card_url(&req.endpoint)?,
-                jiff::Timestamp::now(),
-            )?
-        } else {
-            None
-        };
+        // Who the person is, signed for this message, only to a card that lists `identity/v1`; a card that
+        // says `required` is sent nothing when it cannot be made (ADR 0064, `crate::identity`). On both
+        // wires: the compact wire's stamp says who asks for the call, and neither the links nor the project.
+        let identity = identity_metadata(
+            self.cfg.identity.as_deref(),
+            &req,
+            &identity_from_card(&card),
+            &Self::card_url(&req.endpoint)?,
+            jiff::Timestamp::now(),
+        )?;
         let mentions = mentions_metadata(&req, &known, thread_tools.is_some(), self.cfg.asks);
         // A message that names a tier is sent only to a card that still honours it (ADR 0061).
         let listing = access_tier_from_card(&card);
@@ -1465,6 +1462,55 @@ impl AgentClient for A2aAgentClient {
             page_token = Some(page.next_page_token);
         }
         Ok(None)
+    }
+
+    async fn forget_project(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+    ) -> Result<Option<u64>, AgentError> {
+        let (Some(issuer), Some(project)) = (self.cfg.identity.as_deref(), &grant.project) else {
+            return Ok(None);
+        };
+        // the card read for this very call decides (ADR 0008)
+        let card = self.fetch_card(ep).await?;
+        if !reads_project(&identity_from_card(&card)) {
+            return Ok(None);
+        }
+        if !memory::forgets_all(&card) {
+            // it may keep none, or keep some and not offer to forget it: only its operator can tell
+            tracing::warn!(agent = %ep.id, "an agent that reads projects does not offer to forget one: what it keeps of a deleted project stays");
+            return Ok(None);
+        }
+        let now = jiff::Timestamp::now();
+        let id = format!("memory-{}-{}", grant.thread, now.as_nanosecond());
+        let identity =
+            signed(issuer, grant, &Self::card_url(ep)?, &id, false, now).map_err(|e| {
+                AgentError::not_sent(format!("no identity assertion could be made: {e}"))
+            })?;
+        let who = Who {
+            person: Some(person),
+            envelope: None,
+        };
+        let client = self
+            .client_for(ep, &card, memory::extensions(), who)
+            .await?;
+        let request = SendMessageRequest {
+            message: memory::message(project.id, &id, identity),
+            configuration: None,
+            metadata: None,
+            tenant: None,
+        };
+        match self
+            .timed("forgetting a project", client.send_message(&request))
+            .await?
+        {
+            SendMessageResponse::Task(task) if is_completed(&task) => {
+                memory::forgotten(&task).map(Some)
+            }
+            _ => Err(AgentError::protocol("the answer is not a completed task")),
+        }
     }
 
     async fn schedule_call(

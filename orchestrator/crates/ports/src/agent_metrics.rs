@@ -328,6 +328,15 @@ impl<C: AgentClient> AgentClient for MeteredAgentClient<C> {
             .find_task_by_message(ep, person, context_id, message_id)
     }
 
+    fn forget_project(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &orch_core::IdentityGrant,
+    ) -> impl Future<Output = Result<Option<u64>, AgentError>> + Send {
+        self.inner.forget_project(ep, person, grant)
+    }
+
     fn schedule_call(
         &self,
         ep: &AgentEndpoint,

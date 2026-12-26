@@ -1,5 +1,5 @@
 //! `ProjectStore` over Postgres: shared projects, their people and their invitations (ADR 0139). The tables are
-//! `projects`, `project_people` and `project_invitations` (migration `0096`).
+//! `projects`, `project_people` and `project_invitations` (migrations `0096`, `0100`).
 //!
 //! - **A project is read by one statement**, so it is whole and of one moment.
 //! - **A change holds the project's row** (`FOR UPDATE`) from before it reads until it is kept: of several at once, one
@@ -65,6 +65,7 @@ type ProjectRow = (
     String,
     String,
     bool,
+    bool,
     Option<Uuid>,
     bool,
     Timestamp,
@@ -84,6 +85,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
         name,
         about,
         chat_memory,
+        learning,
         offered_to,
         closing,
         created_at,
@@ -96,6 +98,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
         name,
         about,
         chat_memory,
+        learning,
         offered_to: offered_to.map(ProjectPersonId),
         closing,
         created_at,
@@ -131,7 +134,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
 macro_rules! read_projects {
     ($rest:literal) => {
         concat!(
-            "SELECT p.id, p.name, p.about, p.chat_memory, p.offered_to, p.closing, \
+            "SELECT p.id, p.name, p.about, p.chat_memory, p.learning, p.offered_to, p.closing, \
                p.created_at, p.updated_at, \
                (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.joined_at, x.id), '[]') \
                 FROM project_people x WHERE x.project = p.id), \
@@ -255,13 +258,15 @@ async fn write_changes(
 
 async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     query(
-        "INSERT INTO projects (id, name, about, chat_memory, offered_to, closing, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO projects (id, name, about, chat_memory, learning, offered_to, closing, created_at, \
+           updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(project.id.0)
     .bind(project.name.as_str())
     .bind(project.about.as_str())
     .bind(project.chat_memory)
+    .bind(project.learning)
     .bind(project.offered_to.map(|p| p.0))
     .bind(project.closing)
     .bind(to_db(project.created_at))
@@ -303,13 +308,14 @@ async fn change_in(
         }
         Ok(ProjectFate::Keep) => {
             query(
-                "UPDATE projects SET name = $2, about = $3, chat_memory = $4, offered_to = $5, \
-                   updated_at = $6, closing = $7 WHERE id = $1",
+                "UPDATE projects SET name = $2, about = $3, chat_memory = $4, learning = $5, \
+                   offered_to = $6, updated_at = $7, closing = $8 WHERE id = $1",
             )
             .bind(id.0)
             .bind(after.name.as_str())
             .bind(after.about.as_str())
             .bind(after.chat_memory)
+            .bind(after.learning)
             .bind(after.offered_to.map(|p| p.0))
             .bind(to_db(after.updated_at))
             .bind(after.closing)

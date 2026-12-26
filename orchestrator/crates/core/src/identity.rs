@@ -14,7 +14,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ids::{AgentId, ThreadId, UserId};
+use crate::project::{ProjectId, ProjectRole};
 use crate::thread_tools::Caller;
 
 /// The URI of `identity/v1`: the signed assertion of who the person is (ADR 0064, accepted
@@ -82,6 +85,31 @@ impl fmt::Debug for LinkClaim {
     }
 }
 
+/// What the run of a message may do with the memory of the project the message belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectMemory {
+    /// It recalls and records: everybody in the project may read the chat.
+    Write,
+    /// It recalls only: one person reads the chat.
+    Read,
+}
+
+/// The project a message belongs to, as the assertion says it (`project`): read from the project when
+/// the message is sent, for the person the message is for. A person who is not in the project has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectClaim {
+    /// The project.
+    pub id: ProjectId,
+    /// What the person is in it now.
+    pub role: ProjectRole,
+    /// What the run may do with the project's memory. `None`: the run has no memory at all, and never
+    /// the person's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<ProjectMemory>,
+}
+
 /// Who the assertion is for, without the assertion: the person (the thread's owner), the thread,
 /// the job, the agent, who calls and how deep, and the account the person linked when the
 /// deployment tells this agent of it.
@@ -108,6 +136,9 @@ pub struct IdentityGrant {
     /// they unlinked, and when the deployment does not tell this agent of links
     /// ([`IdentityPolicy::wants`]); the assertion then has no `links`.
     pub github: Option<LinkClaim>,
+    /// The project the message belongs to. An agent whose card does not say that it reads the claim is
+    /// then given **no assertion at all**: it would take the message for one of the person's own.
+    pub project: Option<ProjectClaim>,
 }
 
 impl IdentityGrant {
@@ -121,6 +152,7 @@ impl IdentityGrant {
             depth: 0,
             owner,
             github: None,
+            project: None,
         }
     }
 
@@ -142,7 +174,15 @@ impl IdentityGrant {
             depth,
             owner,
             github: None,
+            project: None,
         }
+    }
+
+    /// This grant for a message of `project`.
+    #[must_use]
+    pub fn with_project(mut self, project: Option<ProjectClaim>) -> Self {
+        self.project = project;
+        self
     }
 
     /// This grant with the person's GitHub link.
@@ -173,6 +213,7 @@ impl fmt::Debug for IdentityGrant {
             .field("caller", &self.caller)
             .field("depth", &self.depth)
             .field("linked", &self.github.as_ref().map(|_| "…"))
+            .field("project", &self.project)
             .finish_non_exhaustive()
     }
 }
@@ -223,6 +264,7 @@ mod tests {
             depth,
             owner: UserId::new("Ada@Example.org"),
             github: None,
+            project: None,
         }
     }
 

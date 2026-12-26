@@ -1,5 +1,7 @@
 //! [`ByTransport`]: one [`AgentClient`] made of two, chosen by the endpoint's transport.
 
+use orch_core::IdentityGrant;
+
 use crate::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
     AgentTransport, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendRequest,
@@ -93,6 +95,18 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
         }
     }
 
+    async fn forget_project(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+    ) -> Result<Option<u64>, AgentError> {
+        match route(ep) {
+            Route::A2a => self.a2a.forget_project(ep, person, grant).await,
+            Route::Local => self.local.forget_project(ep, person, grant).await,
+        }
+    }
+
     async fn schedule_call(
         &self,
         ep: &AgentEndpoint,
@@ -172,10 +186,37 @@ mod tests {
                 | Call::GetTask { .. }
                 | Call::Cancel { .. }
                 | Call::Find { .. }
+                | Call::ForgetProject { .. }
                 | Call::Schedule { .. }
                 | Call::Firings { .. } => None,
             })
             .collect()
+    }
+
+    #[tokio::test]
+    async fn a_deleted_project_is_forgotten_by_the_client_that_serves_the_agent() {
+        let both = ByTransport {
+            a2a: ScriptedAgent::new(),
+            local: ScriptedAgent::new(),
+        };
+        let remote = AgentEndpoint::a2a(AgentId::new("remote"), "https://r.example/card", None);
+        let inside = AgentEndpoint::local(AgentId::new("inside"), "echo");
+        both.a2a.keep_projects("remote");
+        let thread = orch_core::ThreadId(uuid::Uuid::nil());
+        let owner = orch_core::UserId::new("ada@example.test");
+        let person = PersonStamp {
+            thread,
+            sub: owner.as_str().to_owned(),
+            device: None,
+            kind: None,
+        };
+        for (ep, went) in [(&remote, Some(1)), (&inside, None)] {
+            let grant = IdentityGrant::main(thread, 1, ep.id.clone(), owner.clone());
+            let forgot = both.forget_project(ep, &person, &grant).await.unwrap();
+            assert_eq!(forgot, went);
+        }
+        assert_eq!(both.a2a.calls().len(), 1);
+        assert!(both.local.calls().is_empty());
     }
 
     #[tokio::test]

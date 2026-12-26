@@ -6,6 +6,7 @@ An endpoint is on one of two wires (`AgentTransport::A2a { wire }`). `wire: a2a`
 
 - Every input carries `caller` (`sub`, `device`, `kind` of the edge's stamp), `thread` and `iat` (now).
 - The person's signed prompt is the `envelope` (`user` and `binding`, byte for byte), so the `prompt-statement/v1` metadata is not written.
+- The assertion of `identity/v1` goes on this wire too: the stamp says who asks, and neither their linked account nor the project.
 - The extensions a call activates are the input's `extensions`. No bearer is sent.
 - The call comes from `SendRequest::person` and `TaskHandle::person` (`PersonStamp`). A call with no person or no leaf is `AgentError::NotSent` and nothing reaches the agent. The agent card is still read with a plain `GET`.
 

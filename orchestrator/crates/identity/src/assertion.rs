@@ -5,7 +5,7 @@ use std::fmt;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use orch_core::Caller;
+use orch_core::{Caller, ProjectClaim};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +83,9 @@ pub struct Claims {
     /// The person's linked accounts, when the agent may be told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Links>,
+    /// The project the message belongs to, for an agent whose card says that it reads this claim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectClaim>,
 }
 
 impl Claims {

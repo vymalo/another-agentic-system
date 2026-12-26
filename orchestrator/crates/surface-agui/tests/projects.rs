@@ -6,9 +6,10 @@ mod support;
 
 use orch_app::{Permission, Policy, RoleGrant};
 use orch_core::{
-    KeptPledge, Project, ProjectFate, ProjectId, ProjectPerson, ProjectPersonId, ProjectRole,
-    Timestamp, UserId,
+    IdentityGrant, KeptPledge, Project, ProjectClaim, ProjectFate, ProjectId, ProjectMemory,
+    ProjectPerson, ProjectPersonId, ProjectRole, Timestamp, UserId,
 };
+use orch_ports::memory::Call;
 use orch_ports::{Principal, ProjectStore, Role};
 use serde_json::{Value, json};
 use support::*;
@@ -896,4 +897,129 @@ async fn a_service_is_told_who_may_use_a_chat_and_whose_statement_stands() {
     );
     class.change(|p| p.closing = true).await;
     assert_eq!(class.access(&project, &shared, BOB).await.0, 404);
+}
+
+impl Class {
+    /// What the agents were told of who asks, one per message.
+    fn told(&self) -> Vec<IdentityGrant> {
+        let sent = self.h.agent.sends().into_iter();
+        sent.map(|call| match call {
+            Call::Send(call) => *call
+                .identity
+                .expect("a message of a project names its writer"),
+            other => panic!("not a send: {other:?}"),
+        })
+        .collect()
+    }
+
+    /// The agents that were asked to forget this project, and for whom.
+    fn forgot(&self) -> Vec<(String, IdentityGrant)> {
+        let calls = self.h.agent.calls().into_iter();
+        calls
+            .filter_map(|call| match call {
+                Call::ForgetProject { agent, grant } => Some((agent.to_string(), *grant)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn an_agent_is_told_who_asks_in_which_project_and_what_the_memory_is_for() {
+    let class = Class::start().await;
+    let shared = class.chat(ALICE, "everyone").await;
+    let own = class.chat(BOB, "only_me").await;
+    // off for chats: a run there has no memory
+    class.says(BOB, &shared, 1, "echo one").await.all().await;
+    class.change(|p| p.chat_memory = true).await;
+    class.says(CLEO, &shared, 2, "echo two").await.all().await;
+    class
+        .says(ALICE, &shared, 3, "echo three")
+        .await
+        .all()
+        .await;
+    // what one person reads is never written where everybody reads
+    class.says(BOB, &own, 1, "echo four").await.all().await;
+    // switched off, the memory is read and nothing is added
+    class.change(|p| p.learning = false).await;
+    class.says(CLEO, &shared, 4, "echo five").await.all().await;
+
+    let told: Vec<_> = class
+        .told()
+        .into_iter()
+        .map(|grant| (grant.owner, grant.project, grant.github))
+        .collect();
+    let expected = [
+        (BOB, ProjectRole::Member, None),
+        (CLEO, ProjectRole::Manager, Some(ProjectMemory::Write)),
+        (ALICE, ProjectRole::Owner, Some(ProjectMemory::Write)),
+        (BOB, ProjectRole::Member, Some(ProjectMemory::Read)),
+        (CLEO, ProjectRole::Manager, Some(ProjectMemory::Read)),
+    ]
+    .map(|(user, role, memory)| {
+        let id = class.id;
+        (
+            UserId::new(user),
+            Some(ProjectClaim { id, role, memory }),
+            None,
+        )
+    });
+    assert_eq!(told, expected);
+}
+
+#[tokio::test]
+async fn a_deleted_project_is_forgotten_by_every_agent_or_stays() {
+    let class = Class::start().await;
+    let agent = {
+        let shared = class.chat(ALICE, "everyone").await;
+        class.agent(ALICE, &shared).await
+    };
+    class.h.agent.keep_projects(&agent);
+    let delete = || class.call(ALICE, "DELETE", "?confirm=Class%204b", None);
+
+    // an agent that cannot be asked may keep some of it: the project stays, and the owner tries again
+    class.h.agent.set_card_down(&agent, true);
+    assert_eq!(delete().await.status, 503);
+    assert!(class.forgot().is_empty());
+    assert_eq!(class.call(ALICE, "GET", "", None).await.status, 200);
+
+    class.h.agent.set_card_down(&agent, false);
+    let deleted = delete().await;
+    assert!(deleted.status < 300, "{}", deleted.status);
+    let forgot = class.forgot();
+    let [(at, grant)] = forgot.as_slice() else {
+        panic!("one agent keeps projects: {forgot:?}");
+    };
+    assert_eq!((at, &grant.owner), (&agent, &UserId::new(ALICE)));
+    let claim = ProjectClaim {
+        id: class.id,
+        role: ProjectRole::Owner,
+        memory: None,
+    };
+    assert_eq!(grant.project, Some(claim));
+    assert_eq!(class.call(ALICE, "GET", "", None).await.status, 404);
+}
+
+#[tokio::test]
+async fn an_owner_who_erases_their_account_has_the_agents_forget_their_project() {
+    let role = Role::new("user");
+    let mut grant = RoleGrant::user();
+    grant.permissions.insert(Permission::AccountDelete);
+    let policy = Policy::new([(role.clone(), grant)].into(), Some(role)).unwrap();
+    let class = Class::on(Harness::start_with_policy(policy).await).await;
+    let shared = class.chat(ALICE, "everyone").await;
+    let agent = class.agent(ALICE, &shared).await;
+    class.h.agent.keep_projects(&agent);
+    // a member who goes takes nothing of the project's memory along
+    let bob = Principal::of(UserId::new(BOB));
+    class.h.app.erase_account(&bob, BOB, BOB).await.unwrap();
+    assert!(class.forgot().is_empty());
+    let alice = Principal::of(UserId::new(ALICE));
+    class
+        .h
+        .app
+        .erase_account(&alice, ALICE, ALICE)
+        .await
+        .unwrap();
+    assert_eq!(class.forgot().len(), 1);
 }
