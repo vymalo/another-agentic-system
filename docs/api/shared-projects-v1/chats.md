@@ -93,7 +93,7 @@ stateDiagram-v2
     ended --> [*]
 ```
 
-- The first try follows at once. The next ones come 10, 20 and 40 minutes later, then every hour. A new pledge or a new owner starts the waits over.
+- The first try follows at once. The next ones come 10, 20 and 40 minutes later, then every hour. A new pledge or a new owner starts the waits over. One try is on its way at a time, and a change during it is tried right after it.
 - `adam.wait` names the limit: `project_limit_reached`, `project_person_limit_reached`, `project_owner_exhausted` or `project_pledge_required`. A run of an agent that names none stays `blocked` until the person who asked writes.
 - The run works under the signature of its message, which is good for 24 hours. Then it ends, and its writer asks again.
 

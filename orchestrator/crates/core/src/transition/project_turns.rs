@@ -11,7 +11,7 @@ use crate::agent::{AgentTaskState, AgentUpdate};
 use crate::event::{Actor, Delivery, EventBody};
 use crate::gate::Job;
 use crate::project_chat::{
-    MessageWaitedData, ProjectStop, StopPhase, WaitingMessage, WaitingOutcome,
+    MessageWaitedData, ProjectStop, StopPhase, StoppedRun, WaitingMessage, WaitingOutcome,
 };
 use crate::run_limit::RunTerms;
 use crate::thread::ThreadState;
@@ -228,21 +228,49 @@ fn drop_waiting(job: &mut Job, gone: &[ProjectPersonId], now: Timestamp) -> Vec<
 }
 
 /// Asks the agent to go on with the run that a limit stopped ([`Input::GoOn`]). The thread stays as it is until the agent
-/// says something new, so a try that meets the limit again shows nobody anything.
+/// says something new, so a try that meets the limit again shows nobody anything. One try is on its way at a time: two
+/// answers could not be told apart.
 pub(super) fn go_on(state: ThreadState, job: &mut Job, now: Timestamp, anew: bool) -> Vec<Command> {
     let stopped = job.project.as_mut().and_then(|chat| chat.stopped.as_mut());
     let Some(stopped) = stopped.filter(|_| state == ThreadState::Blocked) else {
         return Vec::new();
     };
-    if anew {
-        stopped.tries = 0;
-    } else if stopped.phase != StopPhase::Stands && !stopped.is_due(now) {
+    // one whose answer never came is not waited for longer than for the next
+    if stopped.phase != StopPhase::Stands && !stopped.is_due(now) {
+        stopped.again |= anew;
         return Vec::new();
     }
+    if anew {
+        stopped.tries = 0;
+    }
+    stopped.tried_at = Some(now);
+    vec![try_again(stopped)]
+}
+
+fn try_again(stopped: &mut StoppedRun) -> Command {
     stopped.phase = StopPhase::Tries;
     stopped.tries = stopped.tries.saturating_add(1);
-    stopped.tried_at = Some(now);
-    vec![Command::Resume]
+    stopped.again = false;
+    Command::Resume
+}
+
+/// A try is over and the run stands still: the next one goes out when something changed meanwhile.
+fn stands(stopped: &mut StoppedRun) -> Vec<Command> {
+    stopped.phase = StopPhase::Stands;
+    if !stopped.again {
+        return Vec::new();
+    }
+    stopped.tries = 0;
+    vec![try_again(stopped)]
+}
+
+/// The agent was not asked to go on after all ([`Input::NotTried`]).
+pub(super) fn not_tried(state: ThreadState, job: &mut Job) -> Vec<Command> {
+    let stopped = job.project.as_mut().and_then(|chat| chat.stopped.as_mut());
+    stopped
+        .filter(|run| state == ThreadState::Blocked && run.phase == StopPhase::Tries)
+        .map(stands)
+        .unwrap_or_default()
 }
 
 /// What an update means for a run that was asked to go on.
@@ -250,7 +278,7 @@ pub(super) enum Tried {
     /// Nothing of its own: the update is taken as any other.
     Said,
     /// The run is on its way, or met a limit again: nobody is told.
-    Nothing,
+    Nothing(Vec<Command>),
     /// The run goes on.
     Works,
 }
@@ -264,35 +292,30 @@ pub(super) fn tried_again(state: ThreadState, job: &mut Job, update: &AgentUpdat
     else {
         return Tried::Said;
     };
-    let Some(stopped) = chat
-        .stopped
-        .as_mut()
-        .filter(|stopped| stopped.phase != StopPhase::Stands)
-    else {
+    let Some(stopped) = chat.stopped.as_mut() else {
         return Tried::Said;
     };
     match update {
+        // these two also when no try is known: an answer that came late is no news either
         AgentUpdate::ProjectStopped { why } => {
             stopped.why = *why;
             stopped.phase = StopPhase::MetAgain;
-            Tried::Nothing
+            Tried::Nothing(Vec::new())
         }
         AgentUpdate::Status {
             state: AgentTaskState::Submitted | AgentTaskState::Working,
             ..
         } => {
             stopped.phase = StopPhase::Tries;
-            Tried::Nothing
+            Tried::Nothing(Vec::new())
         }
         AgentUpdate::Status {
             state: AgentTaskState::InputRequired,
             ..
-        } if stopped.phase == StopPhase::MetAgain => {
-            stopped.phase = StopPhase::Stands;
-            Tried::Nothing
-        }
+        } if stopped.phase == StopPhase::MetAgain => Tried::Nothing(stands(stopped)),
         // what a task used so far says nothing of a new answer
         AgentUpdate::Usage(_) | AgentUpdate::UsageRejected(_) => Tried::Said,
+        _ if stopped.phase == StopPhase::Stands => Tried::Said,
         _ => {
             chat.stopped = None;
             Tried::Works
@@ -855,6 +878,41 @@ mod tests {
     }
 
     #[test]
+    fn a_change_during_a_try_is_tried_after_it_and_nobody_is_told_twice() {
+        let stop = || {
+            says(AgentUpdate::ProjectStopped {
+                why: ProjectStop::Limit,
+            })
+        };
+        // the owner signs before the first try has met the limit, or between its stop and its status
+        for signs_at in 0..3 {
+            let mut now = stopped(ProjectStop::Limit);
+            step(&mut now, &from(BEN, 1, false, message(BEN, "b1")));
+            let mut asked = 0;
+            for (at, input) in [
+                status(AgentTaskState::Working),
+                stop(),
+                status(AgentTaskState::InputRequired),
+            ]
+            .iter()
+            .enumerate()
+            {
+                if at == signs_at {
+                    assert_eq!(step(&mut now, &go(1, true)), [], "one is on its way");
+                }
+                let cmds = step(&mut now, input);
+                assert!(cmds.iter().all(|c| *c == Command::Resume), "{cmds:?}");
+                asked += cmds.len();
+            }
+            assert_eq!(asked, 1, "signed before step {signs_at}");
+            for input in [stop(), status(AgentTaskState::InputRequired)] {
+                assert_eq!(step(&mut now, &input), []);
+            }
+            assert_eq!(run(&now).unwrap().phase, StopPhase::Stands);
+        }
+    }
+
+    #[test]
     fn a_run_that_goes_on_works_again_before_it_says_so() {
         for (update, ends) in [
             (
@@ -911,8 +969,13 @@ mod tests {
         let mut now = stopped(ProjectStop::Limit);
         step(&mut now, &go(1, false));
         assert_eq!(step(&mut now, &go(1, false)), [], "one is on its way");
-        assert_eq!(step(&mut now, &go(1, true)), [Command::Resume]);
+        // one that was not sent is over, and what changed meanwhile is tried
+        assert_eq!(step(&mut now, &go(1, true)), []);
+        assert_eq!(step(&mut now, &Input::NotTried), [Command::Resume]);
         assert_eq!(self::run(&now).unwrap().tries, 1);
+        assert_eq!(step(&mut now, &Input::NotTried), []);
+        assert_eq!(self::run(&now).unwrap().phase, StopPhase::Stands);
+        assert_eq!(step(&mut now, &go(1, false)), [Command::Resume]);
         // one that never came back does not end the tries
         assert_eq!(step(&mut now, &go(2, false)), [Command::Resume]);
     }

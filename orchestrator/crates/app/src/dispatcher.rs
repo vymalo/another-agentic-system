@@ -816,7 +816,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Action { .. }
             | OutboxPayload::Approval { .. }
             | OutboxPayload::Steer { .. } => self.give_up(row, reason, operator, false).await,
-            OutboxPayload::Resume { .. } => self.finish(row, OutboxFinal::Skipped).await,
+            OutboxPayload::Resume { .. } => self.not_tried(row).await,
             // never here: a stop and a follow are excluded by `wakes`, and the others never call
             // `load`. Listed so that a new variant does not compile until someone decides.
             OutboxPayload::Cancel { .. }
@@ -948,6 +948,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => Err(e.into()),
         }
+    }
+
+    /// Ends a [`OutboxPayload::Resume`] the agent was not asked with.
+    async fn not_tried(&self, row: &OutboxItem) -> Done {
+        self.apply_quiet(row, Input::NotTried, format!("untried:{}", row.id))
+            .await?;
+        self.finish(row, OutboxFinal::Skipped).await
     }
 
     // ---------------------------------------------------------------- delegate
@@ -1628,7 +1635,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         });
         // The task ended, or the person wrote, since it was asked to go on.
         if matches!(row.payload, OutboxPayload::Resume { .. }) && continues.is_none() {
-            return self.finish(&row, OutboxFinal::Skipped).await;
+            return self.not_tried(&row).await;
         }
         // A card action carries no signature of the person, so it opens no task of a job on their own model.
         if continues.is_none()
@@ -2392,7 +2399,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // The run stands still as before, and is tried again by the pass over the projects' chats.
         if matches!(row.payload, OutboxPayload::Resume { .. }) {
             tracing::info!(id = %row.id, error = %report(&err), "a stopped run could not be asked to go on; a later try follows");
-            return self.finish(row, OutboxFinal::Skipped).await;
+            return self.not_tried(row).await;
         }
         let retryable = err.is_retryable();
         let operator = report(&err);

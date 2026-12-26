@@ -115,6 +115,9 @@ pub struct StoppedRun {
     /// How often it was tried since something changed.
     #[serde(default)]
     pub tries: u32,
+    /// Something changed while a try was on its way: the next one follows it at once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// When it was tried last; `None` before the first try.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tried_at: Option<Timestamp>,
@@ -127,6 +130,7 @@ impl StoppedRun {
             why,
             phase: StopPhase::Stands,
             tries: 0,
+            again: false,
             tried_at: None,
         }
     }

@@ -899,6 +899,8 @@ pub enum Input {
         /// Something changed (a pledge, an owner): the waits between tries start over.
         anew: bool,
     },
+    /// The agent could not be asked to go on ([`Command::Resume`]): the run stands still as before.
+    NotTried,
     /// The words of `person` were taken out of the log of a project's chat, because their account is erased. The caller has
     /// seen that nothing of theirs runs.
     WordsErased {
@@ -938,7 +940,7 @@ impl Input {
             Input::LimitStopped(_) => "limit stop",
             Input::FromPerson { .. } => "input of a project's person",
             Input::NextWaiting { .. } => "next waiting message",
-            Input::GoOn { .. } => "going on",
+            Input::GoOn { .. } | Input::NotTried => "going on",
             Input::WordsErased { .. } => "erased words",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
@@ -2816,6 +2818,7 @@ fn decide(
         Input::NextWaiting { gone, now, held } => {
             Ok(project_turns::next_waiting(state, job, gone, *now, *held))
         }
+        Input::NotTried => Ok((state, project_turns::not_tried(state, job))),
         Input::GoOn { now, anew } => Ok((state, project_turns::go_on(state, job, *now, *anew))),
         Input::WordsErased { person, title } => {
             project_turns::words_erased(state, job, *person);
@@ -3676,7 +3679,7 @@ fn agent_input(
     }
     match project_turns::tried_again(state, job, update) {
         Tried::Said => {}
-        Tried::Nothing => return Ok((state, vec![])),
+        Tried::Nothing(cmds) => return Ok((state, cmds)),
         // the run goes on: it works again before it says what it has to say
         Tried::Works => {
             let (state, mut cmds) =

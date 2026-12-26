@@ -288,6 +288,7 @@ impl<P: Ports> App<P> {
             | Input::FromPerson { .. }
             | Input::NextWaiting { .. }
             | Input::GoOn { .. }
+            | Input::NotTried
             | Input::WordsErased { .. }
             | Input::LimitStopped(_)
             | Input::Answer { .. }
