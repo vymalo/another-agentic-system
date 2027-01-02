@@ -58,6 +58,7 @@ const INTS: &[(&str, &str)] = &[
     ("listMyMemories", "limit"),
     ("listMyMemories", "offset"),
     ("listMyLessons", "limit"),
+    ("listMyFiles", "limit"),
     ("getThreadHistory", "before"),
     ("getThreadHistory", "limit"),
     ("getThreadHistory", "since"),
