@@ -79,6 +79,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -1089,7 +1090,12 @@ pub const OWN_TOOLS_ROUTE: &str = "/api/user-tools";
 /// Where that agent calls one of them (`callUserTool`).
 pub const CALL_OWN_TOOL_ROUTE: &str = "/api/user-tools/call";
 
-/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), [`OWN_TOOLS_ROUTE`] and [`CALL_OWN_TOOL_ROUTE`], served by `relay`: a route for people, so
+/// Where an app says that the person is writing, so that what their servers offer is read before the message comes
+/// (`prepareUserTools`).
+pub const PREPARE_OWN_TOOLS_ROUTE: &str = "/api/user-tools/prepare";
+
+/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), [`OWN_TOOLS_ROUTE`], [`CALL_OWN_TOOL_ROUTE`] and
+/// [`PREPARE_OWN_TOOLS_ROUTE`], served by `relay`: a route for people, so
 /// it is apart from [`routes`](crate::routes), which an agents' listener serves with no identity layer
 /// (ADR 0122). Mount it where the resource API is.
 ///
@@ -1103,6 +1109,7 @@ pub fn own_server_tools<P: Ports, C: ToolServerClient>(
             .route(OWN_SERVER_TOOLS_ROUTE, get(show_own::<P, C>))
             .route(OWN_TOOLS_ROUTE, get(offer_own::<P, C>))
             .route(CALL_OWN_TOOL_ROUTE, post(call_own::<P, C>))
+            .route(PREPARE_OWN_TOOLS_ROUTE, post(prepare_own::<P, C>))
             .with_state(relay),
     )
 }
@@ -1114,6 +1121,14 @@ async fn show_own<P: Ports, C: ToolServerClient>(
 ) -> Result<Response, ApiError> {
     let shown = relay.show_own(&principal, &id).await?;
     Ok(([(CACHE_CONTROL, "no-store")], Json(shown)).into_response())
+}
+
+async fn prepare_own<P: Ports, C: ToolServerClient>(
+    State(relay): State<Arc<RelayTools<P, C>>>,
+    Extension(principal): Extension<Principal>,
+) -> Result<StatusCode, ApiError> {
+    relay.app.prepare_own_tools(&principal).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn offer_own<P: Ports, C: ToolServerClient>(

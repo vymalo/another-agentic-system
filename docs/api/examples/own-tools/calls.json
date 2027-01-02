@@ -41,5 +41,11 @@
       "text": "#7 The export button does nothing",
       "isError": false
     }
+  },
+  {
+    "procedure": "prepareUserTools",
+    "method": "POST",
+    "path": "/api/user-tools/prepare",
+    "status": 204
   }
 ]

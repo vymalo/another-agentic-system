@@ -3,8 +3,10 @@
 //! decides who holds `tools.user.add`, and maps its errors to `AppError` with the class unchanged.
 //! The routes call the methods here and nothing else.
 
+use futures::StreamExt;
+use futures::stream::BoxStream;
 use orch_core::{Timestamp, UserId};
-use orch_ports::{Clock, IdGen, Ports, RedirectUri, ServerRevision};
+use orch_ports::{Clock, IdGen, Ports, RedirectUri, ServerRevision, Topic, Wakeup};
 use orch_user_tools::{
     AddUserToolServer, AuthorizationOutcome, AuthorizeLocks, EditUserToolServer, OAuthCallback,
     OwnServers, OwnToolServer, Person, StartedAuthorization, UserToolError, UserToolHost,
@@ -123,6 +125,32 @@ impl<P: Ports> App<P> {
                 .collect()),
             _ => Err(UserToolRefusal::Off.into()),
         }
+    }
+
+    /// `prepareUserTools`: `who` is writing a message, so every process that relays their own servers reads now what those
+    /// offer. It waits for none of them, and says nothing when there is none.
+    ///
+    /// # Errors
+    /// As [`own_servers_ready`](Self::own_servers_ready), and [`AppError::Block`] for a blocked person.
+    pub async fn prepare_own_tools(&self, who: &impl Requester) -> Result<(), AppError> {
+        self.check_block_of(&self.access(who)).await?;
+        if !self.own_servers_ready(who).await?.is_empty() {
+            self.notify(Topic::OwnTools(who.user().clone())).await;
+        }
+        Ok(())
+    }
+
+    /// The people who are writing, from now on ([`prepare_own_tools`](Self::prepare_own_tools)), told to every process.
+    pub fn own_tools_wanted(&self) -> BoxStream<'static, UserId> {
+        let person = |topic| match topic {
+            Topic::OwnTools(person) => Some(person),
+            _ => None,
+        };
+        self.ports()
+            .wakeup()
+            .subscribe()
+            .filter_map(move |topic| std::future::ready(person(topic)))
+            .boxed()
     }
 
     /// Whether `owner` has a server of the id `id` (a fork carries the servers its new owner owns).

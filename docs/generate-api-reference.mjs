@@ -178,6 +178,7 @@ const WHAT = {
   deleteUserToolServer: "Removes one of the person's tool servers, if it is still at the revision the client read.",
   listUserToolServerTools: "Asks one of the person's tool servers for its tools and lists them.",
   offerUserTools: "Lists the tools of all the person's tool servers that are ready.",
+  prepareUserTools: "Reads what the person's tool servers offer while they write, and waits for none of them.",
   callUserTool: "Calls one of them, and answers its text.",
   authorizeUserToolServer: "Returns the URL where the person signs in to one of their tool servers.",
   listSchedules: "Lists the person's schedules.",

@@ -242,6 +242,13 @@ macro_rules! wakeup_conformance {
             }
         }
         #[tokio::test]
+        async fn wakeup_delivers_own_tools_topic() {
+            match $make().await {
+                Some(w) => $crate::testkit::wakeup::delivers_own_tools_topic(w).await,
+                None => eprintln!("skipped: no wakeup available (ORCH_TEST_DATABASE_URL unset)"),
+            }
+        }
+        #[tokio::test]
         async fn wakeup_delivers_outbox_topic_to_every_subscriber() {
             match $make().await {
                 Some(w) => $crate::testkit::wakeup::delivers_outbox_to_every_subscriber(w).await,

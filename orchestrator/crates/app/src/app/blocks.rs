@@ -231,7 +231,7 @@ impl<P: Ports> App<P> {
     }
 
     /// [`check_block`](Self::check_block) for a caller that holds the access and not who asked for it.
-    pub(super) async fn check_block_of(&self, access: &Access<'_>) -> Result<(), AppError> {
+    pub(crate) async fn check_block_of(&self, access: &Access<'_>) -> Result<(), AppError> {
         self.check_block_as(access, access.user()).await
     }
 

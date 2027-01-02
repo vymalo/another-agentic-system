@@ -43,6 +43,8 @@
 //!   the relay, not in a cache, not between two calls of one request. A lease past its end is not
 //!   used. A server of a kind that wants no credential (`none`) is connected to with none.
 //! - **The listing is kept for a moment** ([`Listings`]), never the lease: the servers are in every chat of the person's.
+//! - **Read before the message comes** ([`RelayTools::keep_own_ready`]): while the person writes, each process lists their
+//!   servers, so the answer finds the listing. A message that is quicker waits for that listing and starts no second one.
 //! - **Not for an agent that somebody else made** and that the thread's agent asked: only the agent the person chose has them.
 //! - **A server whose credential cannot be had is not offered**: left out of `tools/list` (and logged,
 //!   by id and reason), and a `tools/call` that was already attached fails as a `failed` step with
@@ -94,12 +96,15 @@
 //! its own.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use tokio::sync::Mutex;
 use tokio::time::Instant;
 
 use axum::http::StatusCode;
+use futures::StreamExt;
 use futures::future::join_all;
 use orch_api::{ApiError, Problem};
 use orch_app::{AppError, OwnReason, UserToolRefusal};
@@ -148,13 +153,25 @@ const LISTING_KEPT: Duration = Duration::from_secs(300);
 /// How long a server that did not answer is left alone.
 const SILENCE_KEPT: Duration = Duration::from_secs(60);
 
+/// A listing with less than this left is read anew when the person begins to write: a message takes a while to write.
+const LISTING_FRESH: Duration = Duration::from_secs(180);
+
 /// The most listings kept in the process; past it they are all forgotten.
 const MAX_LISTINGS: usize = 512;
 
 /// The tools each server of a person's listed a moment ago, as an agent is offered them: no credential and no URL. An
 /// entry is for one revision of the definition, so an edit, a new sign-in or a refused credential ends it.
 #[derive(Default)]
-pub(super) struct Listings(orch_cell::Cell<HashMap<(UserId, UserToolServerId), Kept>>);
+pub(super) struct Listings {
+    kept: orch_cell::Cell<HashMap<Key, Kept>>,
+    /// Held by whoever lists a server now.
+    asking: orch_cell::Cell<HashMap<Key, Weak<Mutex<()>>>>,
+    /// Whose servers are being made ready now.
+    readying: orch_cell::Cell<HashSet<UserId>>,
+}
+
+/// A person, and a server of theirs.
+type Key = (UserId, UserToolServerId);
 
 struct Kept {
     revision: ServerRevision,
@@ -163,12 +180,27 @@ struct Kept {
 }
 
 impl Listings {
-    fn get(&self, owner: &UserId, stored: &StoredServer) -> Option<Vec<Tool>> {
+    /// What was listed, when it still counts in `left` from now.
+    fn get(&self, owner: &UserId, stored: &StoredServer, left: Duration) -> Option<Vec<Tool>> {
         let key = (owner.clone(), stored.server().id().clone());
-        self.0.read(|kept| {
+        self.kept.read(|kept| {
             kept.get(&key)
-                .filter(|k| k.revision == stored.revision() && k.until > Instant::now())
+                .filter(|k| k.revision == stored.revision() && k.until > Instant::now() + left)
                 .map(|k| k.tools.clone())
+        })
+    }
+
+    /// The turn to list one server: one request at a time asks it, and the next finds what that one was told.
+    fn turn(&self, owner: &UserId, stored: &StoredServer) -> Arc<Mutex<()>> {
+        let key = (owner.clone(), stored.server().id().clone());
+        self.asking.with(|asking| {
+            if let Some(turn) = asking.get(&key).and_then(Weak::upgrade) {
+                return turn;
+            }
+            asking.retain(|_, turn| turn.strong_count() > 0);
+            let turn = Arc::new(Mutex::new(()));
+            asking.insert(key, Arc::downgrade(&turn));
+            turn
         })
     }
 
@@ -179,7 +211,7 @@ impl Listings {
             until: Instant::now() + keep,
             tools: tools.to_vec(),
         };
-        self.0.with(|kept| {
+        self.kept.with(|kept| {
             if kept.len() >= MAX_LISTINGS {
                 kept.clear();
             }
@@ -525,14 +557,37 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
 
     /// The tools of one server of a person's, as an agent is offered them.
     async fn list_one_own(&self, owner: &UserId, client: &C, stored: StoredServer) -> Vec<Tool> {
-        let id = stored.server().id().clone();
-        let name = stored.server().name().to_owned();
         // what was listed a moment ago is the agent's only while the server may be called at all
         let ports = self.app.user_tools();
         if stored.server().state().is_offered()
             && ports.egress().check_url(stored.server().url()).is_ok()
-            && let Some(tools) = self.listings.get(owner, &stored)
+            && let Some(tools) = self.listings.get(owner, &stored, Duration::ZERO)
         {
+            return tools;
+        }
+        self.list_anew(owner, client, stored, Duration::ZERO).await
+    }
+
+    /// Asks the server, unless somebody did while this waited for its turn and that counts in `left` from now.
+    async fn list_anew(
+        &self,
+        owner: &UserId,
+        client: &C,
+        stored: StoredServer,
+        left: Duration,
+    ) -> Vec<Tool> {
+        let id = stored.server().id().clone();
+        let name = stored.server().name().to_owned();
+        let turn = self.listings.turn(owner, &stored);
+        let _turn = turn.lock().await;
+        let usable = stored.server().state().is_offered()
+            && self
+                .app
+                .user_tools()
+                .egress()
+                .check_url(stored.server().url())
+                .is_ok();
+        if usable && let Some(tools) = self.listings.get(owner, &stored, left) {
             return tools;
         }
         let asked =
@@ -590,6 +645,40 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         }
         self.listings.put(owner, &stored, &tools, LISTING_KEPT);
         tools
+    }
+
+    /// Lists the servers of each person who begins to write, for as long as the process lives: the work of one task of the
+    /// process that serves the agents. Another process, or another relay, has listings of its own.
+    pub async fn keep_own_ready(self: Arc<Self>) {
+        let mut writing = self.app.own_tools_wanted();
+        while let Some(owner) = writing.next().await {
+            if self.listings.readying.with(|now| now.insert(owner.clone())) {
+                let relay = Arc::clone(&self);
+                tokio::spawn(async move {
+                    relay.make_ready(&owner).await;
+                    relay.listings.readying.with(|now| now.remove(&owner));
+                });
+            }
+        }
+    }
+
+    /// Lists the servers of `owner` whose listing is gone or soon will be. What fails is in the log, and the message that
+    /// comes asks again.
+    async fn make_ready(&self, owner: &UserId) {
+        let ports = self.app.user_tools();
+        let (true, Some(client)) = (ports.mode().is_enabled(), &self.own) else {
+            return;
+        };
+        let Ok(rows) = ports.servers().list(owner).await else {
+            return;
+        };
+        join_all(
+            rows.into_iter()
+                .filter(|row| row.server().state().is_offered())
+                .take(MAX_OFFERED_SERVERS)
+                .map(|stored| self.list_anew(owner, client, stored, LISTING_FRESH)),
+        )
+        .await;
     }
 
     /// Asks one server of a person's for its tools: a place among the requests in flight, its definition,

@@ -540,6 +540,10 @@ fn with_relay<P: orch_ports::Ports>(
         servers = %cfg.tool_servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(","),
         "the attached MCP servers are relayed on the thread-tools endpoint"
     );
+    let relay = Arc::new(relay);
+    if people {
+        tokio::spawn(Arc::clone(&relay).keep_own_ready());
+    }
     Ok(config.with_provider(relay))
 }
 

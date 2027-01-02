@@ -28,3 +28,5 @@ A server added later is on from the next message.
 An asked agent or team member that somebody else made never gets the owner's servers, whoever attached them.
 
 **When a server is slow.** The relay waits 10 seconds for its list, then goes on without it. It keeps a list for 5 minutes, and a silent server is left out for 1 minute.
+
+**While the person writes.** `prepareUserTools` has every process read the lists of the person's servers again, when less than 3 minutes are left of them. The message then finds them, and waits for no server. A client calls it at the first letter.

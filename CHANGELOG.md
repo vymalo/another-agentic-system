@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.84.0](https://github.com/adam-gateway/adam-system/compare/v0.83.0...v0.84.0) (2027-01-02)
+
+
+### Features
+
+* **orchestrator:** get a person's tool servers ready while they type ([#1527](https://github.com/adam-gateway/adam-system/issues/1527)) ([ec4a035](https://github.com/adam-gateway/adam-system/commit/ec4a0359bcc60e769aa2d13fdf6d4ee3ec421493))
+
 ## [0.83.0](https://github.com/adam-gateway/adam-system/compare/v0.82.0...v0.83.0) (2027-01-01)
 
 

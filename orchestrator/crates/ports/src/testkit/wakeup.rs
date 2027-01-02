@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use futures::StreamExt;
-use orch_core::{AgentId, LiveChunk, LiveEnd, LiveText, MAX_LIVE_PIECE_BYTES, ThreadId};
+use orch_core::{AgentId, LiveChunk, LiveEnd, LiveText, MAX_LIVE_PIECE_BYTES, ThreadId, UserId};
 use uuid::Uuid;
 
 use crate::{Topic, Wakeup};
@@ -49,6 +49,18 @@ pub async fn delivers_inbox_topic<W: Wakeup>(wakeup: W) {
     tokio::time::sleep(Duration::from_millis(300)).await;
     wakeup.notify(Topic::Inbox).await.unwrap();
     expect(&mut sub, &Topic::Inbox).await;
+}
+
+/// The topic of a person's own tools names the person, whatever is in the id.
+pub async fn delivers_own_tools_topic<W: Wakeup>(wakeup: W) {
+    let person = UserId::new("https://id.example.com/p:a'nn \u{e9}");
+    let mut sub = wakeup.subscribe();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    wakeup
+        .notify(Topic::OwnTools(person.clone()))
+        .await
+        .unwrap();
+    expect(&mut sub, &Topic::OwnTools(person)).await;
 }
 
 /// A piece of the test's own thread. Every case uses its own thread id, because a listener-based

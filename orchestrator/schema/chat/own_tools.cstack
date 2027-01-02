@@ -34,3 +34,9 @@ procedure offerUserTools(): OfferedUserTools
 // `tool_server_unavailable`
 mutation procedure callUserTool(body: CallUserToolRequest): UserToolResult
   @allow(auth() != null)
+
+// POST /api/user-tools/prepare (204). The person is writing a message: what their own servers offer is read now, so that
+// the answer does not wait for it. It waits for no server, and a person with none costs nothing. A client calls it at the
+// first letter, and not more than once a minute. 403 as `offerUserTools`.
+mutation procedure prepareUserTools(): NoContent
+  @allow(auth() != null)

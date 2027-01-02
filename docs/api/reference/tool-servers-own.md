@@ -8,3 +8,4 @@ For an agent that runs there: the credentials stay with the orchestrator.
 |---|---|---|---|---|
 | `offerUserTools` | query | Lists the tools of all the person's tool servers that are ready. | none | `OfferedUserTools` |
 | `callUserTool` | mutation | Calls one of them, and answers its text. | `body`: `CallUserToolRequest` | `UserToolResult` |
+| `prepareUserTools` | mutation | Reads what the person's tool servers offer while they write, and waits for none of them. | none | `NoContent` (`{}`) |

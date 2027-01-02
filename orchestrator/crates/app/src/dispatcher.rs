@@ -520,7 +520,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 () = shutdown.cancelled() => break,
                 topic = wake.next(), if wake_open => match topic {
                     Some(Topic::Outbox | Topic::Resync) => {}
-                    Some(Topic::Thread(_) | Topic::Inbox) => continue,
+                    Some(Topic::Thread(_) | Topic::Inbox | Topic::OwnTools(_)) => continue,
                     None => wake_open = false,
                 },
                 () = tokio::time::sleep(self.cfg.poll_interval) => {}

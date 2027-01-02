@@ -687,6 +687,7 @@ impl Rig {
             relay = relay.with_user_server_limits(global, per_owner, wait);
         }
         let relay = Arc::new(relay);
+        tokio::spawn(Arc::clone(&relay).keep_own_ready());
         let config = ThreadToolsConfig::new(keys(), ["127.0.0.1", "localhost"])
             .unwrap()
             .with_provider(Arc::clone(&relay));
@@ -1104,6 +1105,63 @@ async fn a_listing_is_used_again_until_the_server_changes_and_each_real_one_take
             .iter()
             .all(|(owner, server)| owner == &Rig::alice() && server == &id)
     );
+}
+
+/// The requests for a list that reached `url` become `n`, and stay that many.
+async fn lists(r: &Rig, url: &str, n: usize) {
+    for _ in 0..200 {
+        if r.seen(url).len() >= n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(r.seen(url).len(), n);
+}
+
+async fn prepare(r: &Rig) {
+    let path = "/api/user-tools/prepare";
+    let (status, body) = r.http_json(reqwest::Method::POST, path, None).await;
+    assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test]
+async fn while_a_person_writes_their_servers_are_listed_and_the_message_asks_nobody() {
+    let r = Rig::start().await;
+    let id = r.bearer("Tracker", TRACKER).await;
+    let _unsigned = r
+        .server(
+            "Notes",
+            NOTES,
+            UserAuth::Bearer,
+            UserToolServerState::NeedsReauth,
+        )
+        .await;
+    let thread = r.working_thread(&[&id]).await;
+    let client = r.client(thread).await;
+
+    prepare(&r).await;
+    lists(&r, TRACKER, 1).await;
+    // the next letter, a moment later
+    prepare(&r).await;
+    lists(&r, TRACKER, 1).await;
+    lists(&r, NOTES, 0).await;
+
+    let names = tool_names(&client).await;
+    assert!(names.iter().any(|n| n.starts_with(id.as_str())));
+    lists(&r, TRACKER, 1).await;
+}
+
+#[tokio::test]
+async fn a_message_quicker_than_the_listing_waits_for_it_and_starts_no_second_one() {
+    let r = Rig::start().await;
+    let id = r.bearer("Tracker", TRACKER).await;
+    let thread = r.working_thread(&[&id]).await;
+    let client = r.client(thread).await;
+    let (a, b) = tokio::join!(tool_names(&client), tool_names(&client));
+    assert_eq!(a, b);
+    assert!(a.iter().any(|n| n.starts_with(id.as_str())));
+    lists(&r, TRACKER, 1).await;
 }
 
 #[tokio::test]

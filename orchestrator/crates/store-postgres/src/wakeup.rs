@@ -8,7 +8,7 @@ use std::pin::Pin;
 
 use futures::StreamExt;
 use futures::stream::BoxStream;
-use orch_core::{AgentId, LiveChunk, LiveEnd, LiveKind, LiveText, ThreadId};
+use orch_core::{AgentId, LiveChunk, LiveEnd, LiveKind, LiveText, ThreadId, UserId};
 use orch_pg_connect::{ConnectionTasks, PgOptions};
 use orch_ports::{StoreError, Topic, Wakeup, WakeupCapabilities, WakeupError};
 use tokio::sync::{broadcast, mpsc, watch};
@@ -27,15 +27,18 @@ pub(crate) const CHANNEL_THREAD: &str = "orch_thread";
 pub(crate) const CHANNEL_OUTBOX: &str = "orch_outbox";
 /// Channel carrying `Topic::Inbox`; the payload is empty.
 pub(crate) const CHANNEL_INBOX: &str = "orch_inbox";
+/// Channel carrying `Topic::OwnTools`; the payload is the person's id.
+pub(crate) const CHANNEL_OWN_TOOLS: &str = "orch_own_tools";
 /// Channel carrying `Topic::Resync`; the payload is empty.
 pub(crate) const CHANNEL_RESYNC: &str = "orch_resync";
 /// Channel carrying live text (ADR 0027); the payload is the JSON of [`LiveWire`].
 pub(crate) const CHANNEL_LIVE: &str = "orch_live";
 
-const CHANNELS: [&str; 5] = [
+const CHANNELS: [&str; 6] = [
     CHANNEL_THREAD,
     CHANNEL_OUTBOX,
     CHANNEL_INBOX,
+    CHANNEL_OWN_TOOLS,
     CHANNEL_RESYNC,
     CHANNEL_LIVE,
 ];
@@ -55,6 +58,7 @@ fn encode(topic: &Topic) -> (&'static str, String) {
         Topic::Thread(id) => (CHANNEL_THREAD, id.to_string()),
         Topic::Outbox => (CHANNEL_OUTBOX, String::new()),
         Topic::Inbox => (CHANNEL_INBOX, String::new()),
+        Topic::OwnTools(person) => (CHANNEL_OWN_TOOLS, person.as_str().to_owned()),
         Topic::Resync => (CHANNEL_RESYNC, String::new()),
     }
 }
@@ -68,6 +72,7 @@ fn decode(channel: &str, payload: &str) -> Topic {
             .map_or(Topic::Resync, Topic::Thread),
         CHANNEL_OUTBOX => Topic::Outbox,
         CHANNEL_INBOX => Topic::Inbox,
+        CHANNEL_OWN_TOOLS => Topic::OwnTools(UserId::new(payload)),
         _ => Topic::Resync,
     }
 }
@@ -485,7 +490,7 @@ mod listener_tests {
     fn the_listen_statement_is_sqlx_s() {
         assert_eq!(
             listen_all_query(&CHANNELS),
-            r#"LISTEN "orch_thread";LISTEN "orch_outbox";LISTEN "orch_inbox";LISTEN "orch_resync";LISTEN "orch_live";"#
+            r#"LISTEN "orch_thread";LISTEN "orch_outbox";LISTEN "orch_inbox";LISTEN "orch_own_tools";LISTEN "orch_resync";LISTEN "orch_live";"#
         );
         assert_eq!(listen_all_query(&[r#"a"b"#]), r#"LISTEN "a""b";"#);
     }

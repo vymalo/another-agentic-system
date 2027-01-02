@@ -1,7 +1,7 @@
 use std::future::Future;
 
 use futures::stream::BoxStream;
-use orch_core::{BoxError, Classify, ErrorClass, LiveText, ThreadId};
+use orch_core::{BoxError, Classify, ErrorClass, LiveText, ThreadId, UserId};
 
 /// What changed. Notifications are hints: consumers always re-read the store and also poll.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -13,6 +13,9 @@ pub enum Topic {
     /// There may be new inbox rows to claim (a report was received, or a parked one re-armed).
     /// A timer that becomes due is not announced: the inbox worker polls for those.
     Inbox,
+    /// The person is writing a message: each process that relays the MCP servers of their own reads what those offer now,
+    /// so that the answer does not wait for it. A lost one costs that wait and nothing else.
+    OwnTools(UserId),
     /// The subscriber missed notifications: re-read everything.
     Resync,
 }

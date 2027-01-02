@@ -1969,6 +1969,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "prepareUserTools",
+    stream: false,
+    verb: "POST",
+    path: "/api/user-tools/prepare",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "callUserTool",
     stream: false,
     verb: "POST",

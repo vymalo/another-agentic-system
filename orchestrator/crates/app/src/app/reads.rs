@@ -516,7 +516,12 @@ impl<P: Ports> App<P> {
                                 st.look_for_the_row = true;
                                 break;
                             }
-                            Some(Topic::Thread(_) | Topic::Outbox | Topic::Inbox) => {}
+                            Some(
+                                Topic::Thread(_)
+                                | Topic::Outbox
+                                | Topic::Inbox
+                                | Topic::OwnTools(_),
+                            ) => {}
                             None => st.wake_open = false,
                         },
                         () = &mut tick => break,

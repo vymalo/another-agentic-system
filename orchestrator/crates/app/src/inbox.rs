@@ -152,7 +152,7 @@ impl<P: Ports> InboxWorker<P> {
                     () = shutdown.cancelled() => break,
                     topic = wake.next(), if wake_open => match topic {
                         Some(Topic::Inbox | Topic::Resync) => break,
-                        Some(Topic::Thread(_) | Topic::Outbox) => {}
+                        Some(Topic::Thread(_) | Topic::Outbox | Topic::OwnTools(_)) => {}
                         None => wake_open = false,
                     },
                     () = &mut tick => break,

@@ -1227,7 +1227,7 @@ impl<P: Ports> App<P> {
         Ok((now, stats))
     }
 
-    async fn notify(&self, topic: Topic) {
+    pub(crate) async fn notify(&self, topic: Topic) {
         if let Err(e) = self.ports.wakeup().notify(topic).await {
             tracing::warn!(error = %report(&e), "wakeup notify failed; consumers fall back to polling");
         }

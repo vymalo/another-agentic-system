@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
 /// The operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 194] = [
+const CHAT: [&str; 195] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -132,6 +132,7 @@ const CHAT: [&str; 194] = [
     "listUserToolServerTools",
     "offerUserTools",
     "callUserTool",
+    "prepareUserTools",
     "authorizeUserToolServer",
     "listSchedules",
     "createSchedule",
