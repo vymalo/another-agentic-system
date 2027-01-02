@@ -153,6 +153,9 @@ pub struct ArtifactMeta {
     /// The file's name as the agent gave it, if it did. Untrusted text: a server that puts it in a
     /// header sanitizes it first.
     pub filename: Option<String>,
+    /// The file this one is a newer version of, by the SHA-256 of its content: of the **first** version, which is the one
+    /// the log names. Only a person's file has one.
+    pub replaces: Option<[u8; 32]>,
 }
 
 impl ArtifactMeta {
@@ -163,7 +166,25 @@ impl ArtifactMeta {
             size: bytes.len() as u64,
             sha256: Sha256::digest(bytes).into(),
             filename,
+            replaces: None,
         }
+    }
+
+    /// The same meta, as the newer version of the file with the hash `first`.
+    #[must_use]
+    pub fn replacing(mut self, first: Option<[u8; 32]>) -> Self {
+        self.replaces = first;
+        self
+    }
+
+    /// The hash of the file this one is a newer version of, as 64 lowercase hexadecimal digits.
+    pub fn replaces_hex(&self) -> Option<String> {
+        self.replaces.as_ref().map(hex)
+    }
+
+    /// A hash written as [`replaces_hex`](Self::replaces_hex) writes one; `None` for any other text.
+    pub fn hash_of_hex(text: &str) -> Option<[u8; 32]> {
+        unhex(text)
     }
 
     /// The key of this content in `thread`.

@@ -477,6 +477,80 @@ pub async fn account_bytes_sums_the_accounts_files_and_no_others<S: PersonFiles>
     .await;
 }
 
+/// A listing of an account names each of its files once, in key order, with its size and a time, a copy in the thread it
+/// was copied to, and never another account's; with a thread it names that thread's alone.
+pub async fn a_listing_of_an_account_names_its_files_and_no_others<S: PersonFiles>(store: S) {
+    within(async {
+        let (alice, bob, nobody) = (account(), account(), account());
+        let before = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(10);
+        let (here, there) = (thread(), thread());
+        let mut keys = Vec::new();
+        for (owner, at, len, seed) in [
+            (&alice, here, 10, 121),
+            (&alice, here, 20, 122),
+            (&alice, there, 30, 123),
+            (&bob, here, 40, 124),
+        ] {
+            let (key, meta, bytes) = file(owner, at, noise(len, seed), "text/plain", None);
+            store.put(&key, bytes, &meta).await.expect("put");
+            keys.push((key, len as u64));
+        }
+        let copied = thread();
+        store.copy(&keys[0].0, copied).await.expect("copy");
+        keys.push((keys[0].0.in_thread(copied), 10));
+        keys.sort();
+
+        let of = |account: &AccountSegment, thread: Option<ThreadId>| {
+            let wanted = |key: &PersonFileKey| {
+                key.account() == account && thread.is_none_or(|thread| key.thread() == thread)
+            };
+            keys.iter()
+                .filter(|(key, _)| wanted(key))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        for (owner, at) in [
+            (&alice, None),
+            (&alice, Some(here)),
+            (&alice, Some(thread())),
+            (&bob, None),
+            (&bob, Some(there)),
+            (&nobody, None),
+        ] {
+            let listed = store.list_account(owner, at).await.expect("a listing");
+            assert!(
+                listed
+                    .iter()
+                    .all(|file| file.kept_at.is_some_and(|at| at > before)),
+                "each says when it was kept"
+            );
+            let listed: Vec<_> = listed.into_iter().map(|f| (f.key, f.size)).collect();
+            assert_eq!(listed, of(owner, at));
+        }
+    })
+    .await;
+}
+
+/// A file that is the newer version of another says which, and a copy of it says so too.
+pub async fn a_newer_version_names_the_file_it_replaces<S: PersonFiles>(store: S) {
+    within(async {
+        let (key, meta, bytes) = file(&account(), thread(), noise(70, 131), "text/plain", None);
+        let meta = meta.replacing(Some([7; 32]));
+        // put before as a file of its own: the meta of the last put counts
+        let own = meta.clone().replacing(None);
+        store.put(&key, bytes.clone(), &own).await.expect("put");
+        store.put(&key, bytes, &meta).await.expect("put");
+        let to = thread();
+        store.copy(&key, to).await.expect("copy");
+        for key in [key.clone(), key.in_thread(to)] {
+            let got = store.head(&key).await.expect("head").expect("kept");
+            assert_eq!(got.replaces, Some([7; 32]));
+            assert_eq!(kept(&store, &key).await.0, meta);
+        }
+    })
+    .await;
+}
+
 /// Every file of `accounts` the store lists as kept before `before`, read in pages of `page`.
 async fn listed<S: PersonFiles>(
     store: &S,
@@ -563,6 +637,8 @@ macro_rules! person_files_conformance {
             copying_a_missing_file_is_not_found
             concurrent_puts_of_one_key_leave_one_whole_file
             account_bytes_sums_the_accounts_files_and_no_others
+            a_listing_of_an_account_names_its_files_and_no_others
+            a_newer_version_names_the_file_it_replaces
             a_listing_by_age_names_the_old_files_of_every_account a_put_again_starts_the_age_again
         );
     };

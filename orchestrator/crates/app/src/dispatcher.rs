@@ -41,6 +41,7 @@ mod documents;
 mod files;
 mod kept;
 mod live;
+mod newer;
 mod notify;
 mod parts;
 mod sessions;
@@ -1726,6 +1727,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await,
             ),
             other => other,
+        };
+        // A file the person replaced since their last message goes again, as its newer version.
+        let (content, files) = match content {
+            SendContent::Text(text) if !is_child => {
+                let (text, files) =
+                    Box::pin(self.with_newer_versions(&row, &ctx, text, files)).await;
+                (SendContent::Text(text), files)
+            }
+            other => (other, files),
         };
         // A document goes to the document service, and the agent gets a line that names it (ADR 0142).
         let (content, files) = match content {

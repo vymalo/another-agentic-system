@@ -1,4 +1,4 @@
-//! The procedures of the chat schema's five modules and of the public schema, from one table each.
+//! The procedures of the chat schema's six modules and of the public schema, from one table each.
 //!
 //! A row says how a procedure is served by the handlers behind it ([`Route`]); the macro writes the
 //! method of the generated `ProcedureRegistry` trait for it, so what is written by hand is the
@@ -468,21 +468,35 @@ pub mod projects_table {
     }
 }
 
-/// How many procedures `chat.cstack` has: the sum of its five modules.
+/// The routes of the `files` module of `chat.cstack` (`schema/modules/files.cstack`): behind the identity layer.
+pub mod files_table {
+    use super::*;
+
+    procedures! {
+        FilesProcedures, FILES, files;
+        unary list_my_files = "listMyFiles" Get "/api/me/files" query ["query", "cursor", "limit"] headers [] body false;
+        unary delete_my_file = "deleteMyFile" Delete "/api/me/files/{sha256}" query [] headers [] body false;
+        unary replace_my_file = "replaceMyFile" Post "/api/me/files/{sha256}/replace" query [] headers [] body true;
+    }
+}
+
+/// How many procedures `chat.cstack` has: the sum of its six modules.
 const CHAT_LEN: usize = conversation_table::CONVERSATION.len()
     + collab_table::COLLAB.len()
     + agents_table::AGENTS.len()
     + identity_table::IDENTITY.len()
-    + projects_table::PROJECTS.len();
+    + projects_table::PROJECTS.len()
+    + files_table::FILES.len();
 
-/// The routes of the five modules, one after the other.
+/// The routes of the six modules, one after the other.
 const fn chat_routes() -> [Route; CHAT_LEN] {
-    let modules: [&[Route]; 5] = [
+    let modules: [&[Route]; 6] = [
         conversation_table::CONVERSATION,
         collab_table::COLLAB,
         agents_table::AGENTS,
         identity_table::IDENTITY,
         projects_table::PROJECTS,
+        files_table::FILES,
     ];
     let mut out = [modules[0][0]; CHAT_LEN];
     let mut written = 0;
@@ -501,7 +515,7 @@ const fn chat_routes() -> [Route; CHAT_LEN] {
 
 const CHAT_ROUTES: [Route; CHAT_LEN] = chat_routes();
 
-/// The routes of `chat.cstack`, which the five modules add up to: one per procedure, behind the identity layer.
+/// The routes of `chat.cstack`, which the six modules add up to: one per procedure, behind the identity layer.
 pub const CHAT: &[Route] = &CHAT_ROUTES;
 
 /// The module of `chat.cstack` that serves a procedure (ADR 0125, amended 2026-12-19).
@@ -517,16 +531,19 @@ pub enum Module {
     Identity,
     /// Shared projects: their people, chats, agents and pledge.
     Projects,
+    /// All the files a person uploaded, whatever the chat.
+    Files,
 }
 
 impl Module {
     /// Every module, in the order of [`Module::routes`].
-    pub const ALL: [Module; 5] = [
+    pub const ALL: [Module; 6] = [
         Module::Conversation,
         Module::Collab,
         Module::Agents,
         Module::Identity,
         Module::Projects,
+        Module::Files,
     ];
 
     /// The module's name, as its schema file is named (`schema/modules/<name>.cstack`).
@@ -538,6 +555,7 @@ impl Module {
             Module::Agents => "agents",
             Module::Identity => "identity",
             Module::Projects => "projects",
+            Module::Files => "files",
         }
     }
 
@@ -550,6 +568,7 @@ impl Module {
             Module::Agents => agents_table::AGENTS,
             Module::Identity => identity_table::IDENTITY,
             Module::Projects => projects_table::PROJECTS,
+            Module::Files => files_table::FILES,
         }
     }
 

@@ -1,6 +1,6 @@
 # Files and imports
 
-[Index](../reference.md).
+[Index](../reference.md). More: [all files of a person](files-all.md).
 
 The export, the files an agent handed over, and a person's own files. A file leaves as `FileFrame` and comes in as `Bytes`.
 

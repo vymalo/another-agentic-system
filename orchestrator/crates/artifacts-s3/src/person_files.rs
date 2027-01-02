@@ -15,7 +15,8 @@ use object_store::path::Path;
 use object_store::{GetOptions, ObjectStore, ObjectStoreExt as _, PutOptions, PutPayload};
 use orch_core::ThreadId;
 use orch_ports::{
-    AccountSegment, ArtifactError, ArtifactMeta, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
+    AccountSegment, ArtifactError, ArtifactMeta, KeptPersonFile, PERSON_FILES_PREFIX,
+    PersonFileKey, PersonFiles,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -59,6 +60,16 @@ impl S3PersonFiles {
             .chain([PERSON_FILES_PREFIX])
             .chain(parts)
             .collect()
+    }
+
+    /// The key of a listed object, `files/<account>/<thread>/<hash>` under the prefix; any other name is not a person's file.
+    fn key_at(&self, location: &Path) -> Option<PersonFileKey> {
+        let parts: Vec<_> = location
+            .parts()
+            .skip(self.artifacts.prefix.len())
+            .map(|part| part.as_ref().to_owned())
+            .collect();
+        PersonFileKey::parse(&parts.join("/")).ok()
     }
 
     /// Deletes every object under `prefix` and says how many there were.
@@ -213,6 +224,32 @@ impl PersonFiles for S3PersonFiles {
             .map_err(|e| map_error(e, "measured"))
     }
 
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<KeptPersonFile>, ArtifactError> {
+        let thread = thread.map(|thread| thread.to_string());
+        let prefix = self.under([account.as_str()].into_iter().chain(thread.as_deref()));
+        let mut kept: Vec<_> = self
+            .artifacts
+            .store
+            .list(Some(&prefix))
+            .try_filter_map(|object| {
+                let file = self.key_at(&object.location).map(|key| KeptPersonFile {
+                    key,
+                    size: object.size,
+                    kept_at: kept_at(&object),
+                });
+                futures::future::ready(Ok(file))
+            })
+            .try_collect()
+            .await
+            .map_err(|e| map_error(e, "listed"))?;
+        kept.sort_by(|a, b| a.key.cmp(&b.key));
+        Ok(kept)
+    }
+
     async fn list_older(
         &self,
         before: jiff::Timestamp,
@@ -238,16 +275,7 @@ impl PersonFiles for S3PersonFiles {
             if kept_at(&object).is_none_or(|kept| kept >= before) {
                 continue;
             }
-            // `files/<account>/<thread>/<hash>` under the prefix; any other name is not a person's file.
-            let parts: Vec<_> = object
-                .location
-                .parts()
-                .skip(self.artifacts.prefix.len())
-                .map(|part| part.as_ref().to_owned())
-                .collect();
-            if let Ok(key) = PersonFileKey::parse(&parts.join("/")) {
-                out.push(key);
-            }
+            out.extend(self.key_at(&object.location));
         }
         Ok(out)
     }

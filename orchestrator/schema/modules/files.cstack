@@ -1,0 +1,41 @@
+// GENERATED from schema/chat.cstack and schema/chat/*.cstack by tests/schema_modules.rs. Do not edit: run
+// `ORCH_UPDATE_SCHEMA_MODULES=1 cargo test -p orch-rpc --test schema_modules`.
+//
+// The `files` module of the chat API (ADR 0125): one schema, one dispatcher, so that no dispatcher's stack
+// frame grows with the whole API. Below, the header of chat.cstack.
+
+// The chat API behind the identity layer (ADR 0125): every operation of the former OpenAPI document of the
+// chat API that is a procedure and needs a signed-in person. Its sibling public.cstack holds the ones that do not.
+//
+// The argument convention (ADR 0125), which a forwarder turns back into the REST call:
+//   - a path parameter is a top-level argument with its OpenAPI name;
+//   - a query parameter is a top-level optional argument with its OpenAPI name;
+//   - the JSON request body, when there is one, is one argument `body`;
+//   - a header the operation reads (`Prompt-User-Signature`, `Last-Event-ID`) is an optional argument.
+// The output is the 2xx body. An operation with no body answers `NoContent`, which is `{}`.
+// Types: an id that is always a UUID is `Uuid` and an instant is `DateTime`. An app built when they were `String` still
+// gets text. `DateTime` writes a fraction of 3, 6 or 9 digits, where the REST side trims its zeros: compare instants, not
+// text. What is not always a UUID stays `String`: a person's key, the ids of agents, teams, prompts, schedules, skills and
+// tool servers, a message's and a run's id, a cursor, a token and an id another service made.
+// Lists (`packed`): `@share` lets the rows of an answer point at a value written before, so the size of the answer shows
+// that two values are equal. It stands only where each row is the caller's own and nobody else can choose a value in it; a
+// field that somebody else can fill (an agent, a webhook) is `@no_share`. Every other list is `@no_share`.
+
+datasource db {
+  provider = "none"
+}
+
+transport rpc packed
+
+// The signed-in person: their key is the lower-cased e-mail (`Me.user`).
+auth Caller {
+  id String
+}
+
+import "../shared/sharing.cstack"
+import "../shared/agui.cstack"
+import "../shared/files.cstack"
+
+import "common.cstack"
+
+part "files/my_files.cstack"

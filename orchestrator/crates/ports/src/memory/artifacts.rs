@@ -178,6 +178,7 @@ impl MemoryArtifacts {
             size: bytes.len() as u64,
             sha256: *key.sha256(),
             filename,
+            replaces: None,
         };
         self.objects.with(|state| {
             state.insert(

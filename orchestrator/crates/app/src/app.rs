@@ -26,9 +26,14 @@ mod forks;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
 pub(crate) mod chat_documents;
 pub(crate) mod chat_files;
+mod my_files;
 mod person_files;
 pub use chat_files::{
     CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles, KeepFileError, NewChatFile,
+};
+pub use my_files::{
+    MY_FILE_CHATS, MY_FILES_MAX_PAGE, MY_FILES_PAGE, MY_FILES_SEARCHED, MyFile, MyFileChat,
+    MyFilesPage, MyFilesRequest,
 };
 pub use person_files::{JoinedFile, MAX_PARTS, PART_NAME, PartsOfFile, PersonFile};
 mod thread_artifacts;

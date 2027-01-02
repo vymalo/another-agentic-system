@@ -76,6 +76,14 @@ impl PersonFiles for Held {
         self.store.account_bytes(account).await
     }
 
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<orch_ports::KeptPersonFile>, orch_ports::ArtifactError> {
+        self.store.list_account(account, thread).await
+    }
+
     async fn list_older(
         &self,
         before: jiff::Timestamp,

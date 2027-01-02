@@ -72,12 +72,12 @@ pub enum JoinedFile {
 }
 
 /// The account segment of a requester: the hash of their user key.
-fn account_of(user: &UserId) -> AccountSegment {
+pub(super) fn account_of(user: &UserId) -> AccountSegment {
     AccountSegment::of(user.as_str())
 }
 
 /// Whether a kept file is a part of one that comes in pieces, by the name its client gave it.
-fn is_part(meta: &ArtifactMeta) -> bool {
+pub(super) fn is_part(meta: &ArtifactMeta) -> bool {
     meta.filename.as_deref() == Some(PART_NAME)
 }
 
@@ -305,15 +305,14 @@ impl<P: Ports> App<P> {
         // Over a `fileStorage` rule the file is refused before it is kept. The same bytes again are one file
         // (the port is idempotent by content): they add nothing, so they are never refused for size.
         let added = (bytes.len() as u64).saturating_sub(freed);
-        if added > 0
-            && self.limits_on()
-            && Box::pin(self.ports.files().head(&key))
-                .await
-                .map_err(port_error)?
-                .is_none()
-        {
+        let kept = Box::pin(self.ports.files().head(&key))
+            .await
+            .map_err(port_error)?;
+        if added > 0 && self.limits_on() && kept.is_none() {
             Box::pin(self.check_file_storage(access, user, added)).await?;
         }
+        // A device sends a file again to keep it: a newer version stays the newer version of what it replaced.
+        let meta = meta.replacing(kept.and_then(|kept| kept.replaces));
         self.ports
             .files()
             .put(&key, Bytes::copy_from_slice(bytes), &meta)
@@ -522,7 +521,7 @@ impl<P: Ports> App<P> {
 
     /// Erases what the document service has of `thread`, whose files a person takes away. Those that are left are handed over
     /// again when an agent asks for them.
-    async fn forget_documents(&self, thread: ThreadId) -> Result<(), AppError> {
+    pub(super) async fn forget_documents(&self, thread: ThreadId) -> Result<(), AppError> {
         if self.purge_chat_documents(thread).await {
             Ok(())
         } else {
@@ -616,10 +615,21 @@ impl<P: Ports> App<P> {
         use futures::StreamExt as _;
         const CONCURRENT_COPIES: usize = 8;
         let account = account_of(user);
-        let copies = person_file_hashes(events).into_iter().filter_map(|sha256| {
-            let id = FileId::parse(&format!("file-{parent}-{sha256}")).ok()?;
-            Some(PersonFileKey::new(account.clone(), id))
-        });
+        let named = person_file_hashes(events);
+        if named.is_empty() {
+            return Ok(());
+        }
+        // a file that was replaced is not there any more: its newer version goes in its place
+        let newer = self.newer_versions(user, parent, None).await?;
+        let newer = newer.into_iter().filter(|file| named.contains(&file.first));
+        let copies: BTreeSet<FileId> = named
+            .iter()
+            .filter_map(|sha256| FileId::parse(&format!("file-{parent}-{sha256}")).ok())
+            .chain(newer.map(|file| file.id))
+            .collect();
+        let copies = copies
+            .into_iter()
+            .map(|id| PersonFileKey::new(account.clone(), id));
         let mut copies = futures::stream::iter(copies)
             .map(|from| async move {
                 match self.ports.files().copy(&from, fork).await {

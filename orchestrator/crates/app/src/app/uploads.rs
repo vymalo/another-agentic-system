@@ -373,6 +373,7 @@ impl<P: Ports> App<P> {
             size: request.size,
             sha256: request.sha256,
             filename: Some(request.filename.clone()),
+            replaces: None,
         };
         let signed = store.presign_put(&key, &meta, settings.ttl).await.map_err(
             |error| match error {

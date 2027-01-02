@@ -82,6 +82,13 @@ impl PersonFiles for Files {
     async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
         self.inner.account_bytes(account).await
     }
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<orch_ports::KeptPersonFile>, ArtifactError> {
+        self.inner.list_account(account, thread).await
+    }
     async fn list_older(
         &self,
         before: jiff::Timestamp,

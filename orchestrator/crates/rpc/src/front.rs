@@ -1,4 +1,4 @@
-//! The front of the chat schema: one `/rpc/...` space over five module routers (ADR 0125).
+//! The front of the chat schema: one `/rpc/...` space over six module routers (ADR 0125).
 //!
 //! Each module of `chat.cstack` is its own CrateStack schema with its own router, because the generated dispatcher of a
 //! schema has one stack frame that grows with its procedures. Two module routers cannot be merged at one prefix, so this
@@ -38,6 +38,7 @@ struct Front {
     agents: Router,
     identity: Router,
     projects: Router,
+    files: Router,
     codec: CodecSet<CborCodec, JsonCodec>,
 }
 
@@ -49,6 +50,7 @@ impl Front {
             Module::Agents => self.agents.clone(),
             Module::Identity => self.identity.clone(),
             Module::Projects => self.projects.clone(),
+            Module::Files => self.files.clone(),
         }
     }
 
@@ -60,13 +62,14 @@ impl Front {
     }
 }
 
-/// The router that serves `/rpc/...` over the five module routers, in the order of [`Module::ALL`].
+/// The router that serves `/rpc/...` over the six module routers, in the order of [`Module::ALL`].
 pub(crate) fn front(
     conversation: Router,
     collab: Router,
     agents: Router,
     identity: Router,
     projects: Router,
+    files: Router,
 ) -> Router {
     let state = Front {
         conversation,
@@ -74,6 +77,7 @@ pub(crate) fn front(
         agents,
         identity,
         projects,
+        files,
         codec: CodecSet::new(CborCodec, JsonCodec),
     };
     Router::new()

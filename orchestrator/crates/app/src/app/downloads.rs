@@ -140,6 +140,7 @@ impl<P: Ports> App<P> {
             size: head.size,
             sha256: *file.key.sha256(),
             filename: head.filename,
+            replaces: None,
         })
     }
 

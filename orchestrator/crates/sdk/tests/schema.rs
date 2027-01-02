@@ -204,6 +204,9 @@ const CHAT: [&str; 194] = [
     "readFile",
     "deleteFile",
     "deleteThreadFiles",
+    "listMyFiles",
+    "deleteMyFile",
+    "replaceMyFile",
 ];
 
 /// The 5 operations of `public.cstack`, with no sign-in.

@@ -17,7 +17,8 @@ use std::path::PathBuf;
 use bytes::Bytes;
 use orch_core::ThreadId;
 use orch_ports::{
-    AccountSegment, ArtifactError, ArtifactMeta, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
+    AccountSegment, ArtifactError, ArtifactMeta, KeptPersonFile, PERSON_FILES_PREFIX,
+    PersonFileKey, PersonFiles,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -335,6 +336,49 @@ impl PersonFiles for FsPersonFiles {
             bytes = bytes.saturating_add(Self::sum_files(&entry.path()).await?);
         }
         Ok(bytes)
+    }
+
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<KeptPersonFile>, ArtifactError> {
+        let fail = |source| io_error("the files could not be listed", source);
+        let dir = self.account_dir(account);
+        let threads = match thread {
+            Some(thread) => vec![thread.to_string()],
+            None => Self::names_in(&dir).await?,
+        };
+        let mut out = Vec::new();
+        for thread in threads {
+            let files = dir.join(&thread);
+            if !files.is_dir() {
+                continue;
+            }
+            for hash in Self::names_in(&files).await? {
+                let name = format!("{PERSON_FILES_PREFIX}/{account}/{thread}/{hash}");
+                let Ok(key) = PersonFileKey::parse(&name) else {
+                    continue;
+                };
+                let (blob, sidecar) = self.paths_of(&key);
+                let size = match tokio::fs::metadata(&blob).await {
+                    Ok(found) => found.len(),
+                    Err(e) if not_found(&e) => continue,
+                    Err(e) => return Err(fail(e)),
+                };
+                // The meta's time is the age of the file; bytes with no meta are what a delete in progress leaves.
+                let kept_at = match tokio::fs::metadata(&sidecar).await {
+                    Ok(found) => found
+                        .modified()
+                        .ok()
+                        .and_then(|at| jiff::Timestamp::try_from(at).ok()),
+                    Err(e) if not_found(&e) => continue,
+                    Err(e) => return Err(fail(e)),
+                };
+                out.push(KeptPersonFile { key, size, kept_at });
+            }
+        }
+        Ok(out)
     }
 
     async fn list_older(

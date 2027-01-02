@@ -10,12 +10,15 @@ An upload needs `thread.write`. The thread is the caller's, or one the orchestra
 within `attachment_limit()` (10 MiB at most), checked before the put. The type is read from the bytes by `person_file_type`.
 A declared type is a hint.
 
+`my_files`, `delete_my_file` and `replace_my_file` (`src/app/my_files.rs`) serve `/api/me/files`: every file of the account, whatever the chat. What replaced what is in the meta of the newer object (`ArtifactMeta::replaces`), as the hash the log names. Contract: [all files](../../../docs/api/files/all-files.md). Tests: `tests/my_files.rs`.
+
 Other code reaches the files too:
 
 - A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
 - `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
 - The tools of a chat's agent list and open the files through `App::chat_files` and `App::read_chat_file` (`src/app/chat_files.rs`): what the people sent and what the agents handed over, each read at the keys of that thread and its owner. They check no person: the caller already holds the thread's record. Tests: `tests/chat_files.rs`.
-- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
+- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`), or its newer version.
+- The next message after a replacement tells the chat's agent and brings the newer version (`src/dispatcher/newer.rs`).
 
 ## A voice note, for the agent
 

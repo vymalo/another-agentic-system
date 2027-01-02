@@ -363,3 +363,105 @@ async fn a_picture_the_service_did_not_take_never_holds_the_message_and_goes_lat
     r.app.hand_over_documents(&thread).await.unwrap();
     assert_eq!(r.documents.names(CHAT), ["photo.webp"]);
 }
+
+/// The next message of the chat, in words alone, and what the agent got with it.
+async fn goes_on(r: &Rig, words: &str) -> (String, Vec<String>) {
+    let input = Input::UserMessage {
+        parts: Vec::new(),
+        user: UserId::new("alice@example.com"),
+        text: words.to_owned(),
+        message_id: None,
+        run_id: None,
+        origin: orch_core::Origin::Agui,
+        catalog: None,
+        mentions: Vec::new(),
+        tier: None,
+        tier_cap: None,
+        network: orch_core::NetworkPin::default(),
+        locale: None,
+        pick: None,
+        signed_prompt: None,
+        client: None,
+        subject: None,
+        edge: None,
+    };
+    r.app.submit(&alice_p(), CHAT, input, None).await.unwrap();
+    r.run().await;
+    r.last_send()
+}
+
+fn hash_of(part: &MessagePart) -> String {
+    part.file_sha256().unwrap().to_owned()
+}
+
+/// Uploads a newer version and puts it in the place of `old`.
+async fn replaces(r: &Rig, old: &str, name: &str, bytes: &[u8]) -> String {
+    let new = hash_of(&r.upload(name, bytes).await);
+    let id = format!("file-{CHAT}-{new}").parse().unwrap();
+    r.app.replace_my_file(&alice_p(), old, id).await.unwrap();
+    new
+}
+
+#[tokio::test]
+async fn the_next_message_brings_the_newer_version_of_a_replaced_document() {
+    let r = Rig::new(TOOLS);
+    r.send(&[("plan.pdf", PDF)]).await;
+    let old = hash_of(&r.upload("plan.pdf", PDF).await);
+    let new = replaces(&r, &old, "plan 2.pdf", b"%PDF-1.7 three\x0c ").await;
+
+    let thread = r.app.thread_for_tools(CHAT).await.unwrap().unwrap();
+    let named: Vec<String> = r
+        .app
+        .chat_files(&thread)
+        .await
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|file| file.sha256)
+        .collect();
+    assert_eq!(named, [new], "the chat shows the newer version alone");
+    assert!(
+        r.documents.names(CHAT).is_empty(),
+        "the text of the older one is erased"
+    );
+
+    let (text, files) = goes_on(&r, "and now?").await;
+    assert!(
+        text.starts_with("and now?\n\n<replaced-file file=\"plan 2.pdf\">"),
+        "{text}"
+    );
+    assert!(
+        text.contains("<document file=\"plan 2.pdf\" pages="),
+        "{text}"
+    );
+    assert!(files.is_empty());
+    assert_eq!(r.documents.names(CHAT), ["plan 2.pdf"]);
+}
+
+#[tokio::test]
+async fn the_next_message_brings_a_replaced_picture_itself() {
+    let r = Rig::new(&[KnownExtension::ThreadTools, KnownExtension::FileRefs]);
+    r.send(&[("chart.png", PNG)]).await;
+    let old = hash_of(&r.upload("chart.png", PNG).await);
+    let second = [PNG, b"2".as_slice()].concat();
+    replaces(&r, &old, "chart.png", &second).await;
+    let (text, files) = goes_on(&r, "better?").await;
+    assert!(
+        text.contains("<replaced-file file=\"chart.png\">"),
+        "{text}"
+    );
+    assert_eq!(files, ["chart.png"]);
+}
+
+#[tokio::test]
+async fn a_service_that_is_away_keeps_the_file_so_that_it_can_be_removed_later() {
+    let r = Rig::new(TOOLS);
+    r.send(&[("a.pdf", PDF)]).await;
+    let sha256 = hash_of(&r.upload("a.pdf", PDF).await);
+    r.documents.set_unavailable(true);
+    assert!(r.app.delete_my_file(&alice_p(), &sha256).await.is_err());
+    r.documents.set_unavailable(false);
+    assert_eq!(r.app.delete_my_file(&alice_p(), &sha256).await.unwrap(), 1);
+    assert!(r.documents.names(CHAT).is_empty());
+    assert_eq!(r.app.delete_my_file(&alice_p(), &sha256).await.unwrap(), 0);
+}
