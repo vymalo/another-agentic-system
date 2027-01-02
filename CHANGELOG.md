@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.85.0](https://github.com/adam-gateway/adam-system/compare/v0.84.0...v0.85.0) (2027-01-02)
+
+
+### Features
+
+* **orchestrator:** a person lists, removes and replaces all their files ([#1529](https://github.com/adam-gateway/adam-system/issues/1529)) ([d51d531](https://github.com/adam-gateway/adam-system/commit/d51d5310772f90da8e112fbca3bf8515b3ab4f46))
+
 ## [0.84.0](https://github.com/adam-gateway/adam-system/compare/v0.83.0...v0.84.0) (2027-01-02)
 
 
