@@ -29326,6 +29326,49 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "37020e394c7d6bf7daeebba17d65bb517bbea96fc59137083da81716fc88392d": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [],
+            "name": "NoContent"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.deleteMyFile",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "sha256",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "deleteMyFile",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "NoContent"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
     "374386fccbed8f18e6b7c9c43bb882eca0713674cfbd462cf93410072f8a6351": {
       "closure": {
         "enums": [
@@ -29493,6 +29536,245 @@
       },
       "transport": "rpc",
       "verb": "mutation"
+    },
+    "37b9d345525035b9b79c97ddc77a73ab2d1d3012f38857123f9e63031935d373": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "chatCount",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "chats",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "MyFileChat"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "filename",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keptAt",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DateTime"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "mediaType",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha256",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "size",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "MyFile"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Uuid"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "MyFileChat"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "files",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "MyFile"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nextCursor",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "total",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "totalBytes",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "truncated",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              }
+            ],
+            "name": "MyFiles"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.listMyFiles",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "query",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "cursor",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "limit",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "listMyFiles",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "MyFiles"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
     },
     "38d1308283b6392d496d70030b66958c6cfb1807eada1525259e95dc5cd38018": {
       "closure": {
@@ -92549,6 +92831,202 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "a6e076c3ebf6a032a7a4c6d90d3039067f5dd55694e60cbdc6aad46444278194": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "chatCount",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "chats",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "MyFileChat"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "filename",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keptAt",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "DateTime"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "mediaType",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha256",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "size",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "MyFile"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Uuid"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "MyFileChat"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "sha256",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Uuid"
+                }
+              }
+            ],
+            "name": "MyFileReplacement"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.replaceMyFile",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "sha256",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "MyFileReplacement"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "replaceMyFile",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "MyFile"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
     "a77a8a3c857b535c1a8ef7ed6ab8f97edd597189f122ad41df21e5c08cfa5d04": {
       "closure": {
         "enums": [],
@@ -137671,6 +138149,7 @@
     "86b7ab705ca3ff5aba399ef29f24c306a9c1b6f24e8763c52260141298488d72": "{\"key\":\"procedure.listMyDevices\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[],[]],[[[\"devices\",[\"list\",[\"struct\",2]]]],[]],[[[\"channel\",[\"enum\",[\"apns\",\"ntfy\",\"unifiedpush\",\"webpush\"]]],[\"createdAt\",\"DateTime\"],[\"id\",\"Uuid\"],[\"label\",\"String\"],[\"lastPushAt\",[\"opt\",\"DateTime\"]],[\"platform\",[\"enum\",[\"android\",\"desktop\",\"ios\",\"web\"]]]],[]]]}",
     "86fa9d88536969715d6e8f411ce86d0e429f9d1618e86f00273932ef31676b6e": "{\"key\":\"procedure.removeProjectAgent\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"projectId\",\"Uuid\"],[\"agentId\",\"String\"]],[]],[[],[]]]}",
     "871558df8dbf407868ae713773bd51bf4e61845bd827cf01935c23577179944d": "{\"key\":\"procedure.createMyMemory\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"text\",\"String\"]],[]],[[[\"conversationId\",[\"opt\",\"Uuid\"]],[\"id\",\"String\"],[\"savedAt\",\"DateTime\"],[\"text\",\"String\"],[\"writtenBy\",\"String\"]],[]]]}",
+    "87f36c7be392559aebf7514b002a6701f105d4555a7c8bcdcc4b7ec9b882a3e7": "{\"key\":\"procedure.replaceMyFile\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",2]],\"selectable\":false,\"structs\":[[[[\"sha256\",\"String\"],[\"body\",[\"struct\",1]]],[]],[[[\"sha256\",\"String\"],[\"threadId\",\"Uuid\"]],[]],[[[\"chatCount\",\"Int\"],[\"chats\",[\"list\",[\"struct\",3]]],[\"filename\",[\"opt\",\"String\"]],[\"keptAt\",[\"opt\",\"DateTime\"]],[\"mediaType\",\"String\"],[\"sha256\",\"String\"],[\"size\",\"Int\"]],[]],[[[\"temporary\",\"Boolean\"],[\"threadId\",\"Uuid\"],[\"title\",[\"opt\",\"String\"]]],[]]]}",
     "884aa99902aaf3e4612c75ff580f0c861239842f60eb246b7afd52216aa7c2c5": "{\"key\":\"procedure.putProjectPledge\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"projectId\",\"Uuid\"],[\"body\",[\"struct\",1]]],[]],[[[\"statement\",\"String\"]],[]],[[[\"currency\",\"String\"],[\"monthlyLimit\",\"String\"],[\"personLimit\",[\"opt\",\"String\"]],[\"revision\",\"Int\"],[\"signedAt\",\"DateTime\"],[\"statement\",\"String\"]],[]]]}",
     "893c14c9ce790ec3fa5dd569c3187e3152c2894d6a85fe9e0d1a994e224bbeb2": "{\"key\":\"procedure.listBlocks\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[],[]],[[[\"blocks\",[\"list\",[\"struct\",2]]]],[]],[[[\"blockedAt\",\"DateTime\"],[\"blockedBy\",\"String\"],[\"id\",\"Uuid\"],[\"liftReason\",[\"opt\",\"String\"]],[\"liftedAt\",[\"opt\",\"DateTime\"]],[\"liftedBy\",[\"opt\",\"String\"]],[\"person\",\"String\"],[\"reason\",\"String\"],[\"state\",\"String\"]],[]]]}",
     "8a1f375d689bf2944cd95430d3cf920b90adc2071f523698907e92f5dd12a03c": "{\"key\":\"procedure.createCloudAgent\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",3]],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"description\",\"String\"],[\"github\",[\"opt\",[\"enum\",[\"ask\",\"off\",\"read\",\"write\"]]]],[\"instructions\",\"String\"],[\"kind\",[\"enum\",[\"coder\",\"folder\"]]],[\"model\",\"String\"],[\"role\",[\"opt\",[\"enum\",[\"agent\",\"assistant\"]]]],[\"skills\",[\"list\",[\"struct\",2]]],[\"title\",\"String\"],[\"toolBindings\",[\"opt\",\"Json\"]],[\"toolServers\",[\"list\",\"String\"]]],[]],[[[\"description\",\"String\"],[\"files\",[\"opt\",\"Json\"]],[\"name\",\"String\"],[\"text\",\"String\"]],[]],[[[\"description\",\"String\"],[\"github\",[\"opt\",[\"enum\",[\"ask\",\"off\",\"read\",\"write\"]]]],[\"id\",\"String\"],[\"instructions\",\"String\"],[\"kind\",[\"enum\",[\"coder\",\"folder\"]]],[\"model\",\"String\"],[\"role\",[\"enum\",[\"agent\",\"assistant\"]]],[\"skills\",[\"list\",[\"struct\",2]]],[\"state\",[\"enum\",[\"deleting\",\"failed\",\"ready\",\"sleeping\",\"starting\"]]],[\"title\",\"String\"],[\"toolBindings\",[\"opt\",\"Json\"]],[\"toolServers\",[\"list\",\"String\"]]],[]]]}",
@@ -137690,6 +138169,7 @@
     "91d6e5e18138211070aa2f1335d5b47474ede1de4171d5eba8bbde416b5852af": "{\"key\":\"procedure.getThreadNotifications\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"]],[]],[[[\"level\",[\"enum\",[\"all\",\"inherit\",\"needs_you\",\"off\"]]]],[]]]}",
     "93bc06e1006ee195ffa399e0bab40cb0d597ef2c315156702c78b810dcb0d8b1": "{\"key\":\"procedure.deleteThreadFiles\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"]],[]],[[],[]]]}",
     "94386d977bffb293b984984c2439f63b6db3c07bcf16f2786e47d7c5ac2e837d": "{\"key\":\"procedure.forkThread\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",3]],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"body\",[\"struct\",1]],[\"promptUserSignature\",[\"opt\",\"String\"]]],[]],[[[\"after\",[\"opt\",\"Int\"]],[\"id\",[\"opt\",\"Uuid\"]],[\"locale\",[\"opt\",\"String\"]],[\"messageId\",[\"opt\",\"String\"]],[\"model\",[\"opt\",\"String\"]],[\"networkTier\",[\"opt\",\"String\"]],[\"reasoningEffort\",[\"opt\",[\"enum\",[\"high\",\"low\",\"max\",\"medium\",\"minimal\",\"none\",\"xhigh\"]]]],[\"replace\",[\"opt\",\"Int\"]],[\"target\",[\"opt\",[\"struct\",2]]],[\"text\",[\"opt\",\"String\"]],[\"tier\",[\"opt\",[\"enum\",[\"auto\",\"bypass\",\"edits\",\"plan\"]]]]],[]],[[[\"agentId\",\"String\"],[\"release\",[\"opt\",\"String\"]]],[]],[[[\"archived\",[\"opt\",\"Boolean\"]],[\"childOf\",[\"apart\",[\"opt\",[\"struct\",4]]]],[\"clientKind\",[\"opt\",[\"enum\",[\"agent\",\"desktop\",\"phone\",\"web\"]]]],[\"createdAt\",\"DateTime\"],[\"description\",[\"apart\",[\"opt\",\"String\"]]],[\"forkedFrom\",[\"opt\",[\"struct\",5]]],[\"hook\",[\"apart\",[\"opt\",[\"struct\",6]]]],[\"id\",\"Uuid\"],[\"job\",[\"apart\",[\"opt\",[\"struct\",7]]]],[\"lastSeq\",\"Int\"],[\"main\",[\"opt\",\"Boolean\"]],[\"memory\",[\"opt\",\"Boolean\"]],[\"model\",[\"opt\",\"String\"]],[\"nestedUnder\",[\"opt\",\"Uuid\"]],[\"owner\",\"String\"],[\"pinned\",[\"opt\",\"Boolean\"]],[\"reasoningEffort\",[\"opt\",[\"enum\",[\"high\",\"low\",\"max\",\"medium\",\"minimal\",\"none\",\"xhigh\"]]]],[\"share\",[\"opt\",[\"struct\",8]]],[\"state\",[\"enum\",[\"blocked\",\"cancelled\",\"done\",\"failed\",\"idle\",\"queued\",\"verifying\",\"working\"]]],[\"target\",[\"struct\",2]],[\"team\",[\"apart\",[\"opt\",[\"struct\",9]]]],[\"temporary\",[\"opt\",\"Boolean\"]],[\"title\",[\"apart\",\"String\"]],[\"tools\",[\"opt\",\"Json\"]],[\"updatedAt\",\"DateTime\"]],[]],[[[\"agent\",[\"opt\",\"String\"]],[\"closeAsked\",[\"opt\",\"Boolean\"]],[\"closing\",[\"opt\",\"Boolean\"]],[\"keepOpen\",[\"opt\",\"Boolean\"]],[\"session\",\"String\"],[\"state\",[\"opt\",[\"enum\",[\"closed\",\"idle\",\"working\"]]]],[\"threadId\",\"Uuid\"]],[]],[[[\"kind\",[\"enum\",[\"edit\",\"fork\"]]],[\"seq\",\"Int\"],[\"threadId\",[\"opt\",\"Uuid\"]]],[]],[[[\"event\",[\"enum\",[\"comment\",\"issue\",\"pull_request\"]]],[\"limitKey\",[\"opt\",\"String\"]],[\"number\",[\"opt\",\"Int\"]],[\"repository\",\"String\"]],[]],[[[\"attempt\",\"Int\"],[\"gate\",[\"list\",[\"enum\",[\"agent_checks\",\"ci\",\"verifier\"]]]],[\"maxAttempts\",\"Int\"],[\"number\",[\"opt\",\"Int\"]],[\"sha\",[\"opt\",\"String\"]]],[]],[[[\"effective\",[\"enum\",[\"internal\",\"private\",\"public\"]]],[\"url\",[\"opt\",\"String\"]],[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]],[[[\"lead\",[\"opt\",\"String\"]],[\"members\",[\"list\",[\"struct\",10]]]],[]],[[[\"agent\",\"String\"],[\"name\",\"String\"],[\"role\",\"String\"]],[]]]}",
+    "95cbceb5fe22c3d1cfe73553cd48d34659396e4f0a908b2873ef7dcc43299006": "{\"key\":\"procedure.deleteMyFile\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"sha256\",\"String\"]],[]],[[],[]]]}",
     "95e1c42bac9a82105cabf81c95913e816abf370e8c758775b7434be5a9378232": "{\"key\":\"procedure.openProjectLine\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"projectId\",\"Uuid\"]],[]],[[[\"threadId\",\"Uuid\"]],[]]]}",
     "96915e252f19f1e2259cab3ad75ad19ccbf13e99b973a080ba7602acf812f2b1": "{\"key\":\"procedure.createPrompt\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"audience\",[\"opt\",\"Json\"]],[\"body\",\"String\"],[\"description\",[\"opt\",\"String\"]],[\"name\",\"String\"],[\"title\",\"String\"],[\"variables\",[\"opt\",\"Json\"]]],[]],[[[\"audience\",[\"opt\",\"Json\"]],[\"body\",\"String\"],[\"description\",\"String\"],[\"id\",\"String\"],[\"name\",\"String\"],[\"own\",\"Boolean\"],[\"revision\",\"String\"],[\"title\",\"String\"],[\"updatedAt\",\"DateTime\"],[\"variables\",[\"list\",\"Json\"]]],[]]]}",
     "97badd2d924f20ad053f751c6e1fb24bb1fd35927f86a0f6e1fc6d680627488a": "{\"key\":\"procedure.listAgents\",\"kind\":\"sequence\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"list\",[\"struct\",1]]],\"selectable\":false,\"structs\":[[[],[]],[[[\"aliases\",[\"opt\",\"Json\"]],[\"cardUrl\",[\"opt\",\"String\"]],[\"compaction\",[\"opt\",[\"enum\",[\"early\",\"late\",\"normal\"]]]],[\"description\",[\"opt\",\"String\"]],[\"id\",\"String\"],[\"inputModes\",[\"opt\",\"Json\"]],[\"name\",\"String\"],[\"pick\",[\"opt\",[\"struct\",2]]],[\"releases\",[\"opt\",[\"struct\",3]]],[\"source\",[\"opt\",[\"enum\",[\"registry\",\"static\"]]]],[\"tags\",[\"opt\",\"Json\"]]],[]],[[[\"defaultEfforts\",[\"opt\",\"Json\"]],[\"defaultModel\",[\"opt\",\"String\"]],[\"effortDefault\",[\"opt\",[\"enum\",[\"high\",\"low\",\"max\",\"medium\",\"minimal\",\"none\",\"xhigh\"]]]],[\"efforts\",[\"opt\",\"Json\"]],[\"modelDefault\",[\"opt\",\"String\"]],[\"models\",[\"opt\",\"Json\"]]],[]],[[[\"channels\",\"Json\"],[\"defaultChannel\",\"String\"],[\"revisions\",[\"opt\",\"Json\"]]],[]]]}",
@@ -137701,6 +138181,7 @@
     "9d98927ac9814c6c3013db6cd2a21494d8af61efc809f3bb0bf04ab4a2dc1f77": "{\"key\":\"procedure.listMyModelKeyProviders\",\"kind\":\"sequence\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"list\",[\"struct\",1]]],\"selectable\":false,\"structs\":[[[],[]],[[[\"dailyTokens\",[\"opt\",\"Int\"]],[\"lastUsedAt\",[\"opt\",\"DateTime\"]],[\"models\",[\"list\",[\"struct\",2]]],[\"provider\",\"String\"],[\"setAt\",[\"opt\",\"DateTime\"]],[\"state\",\"String\"]],[]],[[[\"label\",\"String\"],[\"name\",\"String\"]],[]]]}",
     "9e199c530db0efdd5e030201e621f5c33055023bca04246ce973354291e5acb6": "{\"key\":\"procedure.listMyCloudAgents\",\"kind\":\"sequence\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"list\",[\"struct\",1]]],\"selectable\":false,\"structs\":[[[],[]],[[[\"description\",\"String\"],[\"github\",[\"opt\",[\"enum\",[\"ask\",\"off\",\"read\",\"write\"]]]],[\"id\",\"String\"],[\"instructions\",\"String\"],[\"keepFilesDays\",[\"opt\",\"Int\"]],[\"kind\",[\"enum\",[\"coder\",\"folder\"]]],[\"model\",\"String\"],[\"oneChat\",[\"opt\",\"Boolean\"]],[\"role\",[\"enum\",[\"agent\",\"assistant\"]]],[\"skills\",[\"list\",[\"struct\",2]]],[\"state\",[\"enum\",[\"deleting\",\"failed\",\"ready\",\"sleeping\",\"starting\"]]],[\"title\",\"String\"],[\"toolBindings\",[\"opt\",\"Json\"]],[\"toolServers\",[\"list\",\"String\"]]],[]],[[[\"description\",\"String\"],[\"files\",[\"opt\",\"Json\"]],[\"name\",\"String\"],[\"text\",\"String\"]],[]]]}",
     "9e5ff88d4584cf17d5dae56294f086b8588f53c498693aed3a4e8e4e052ef06d": "{\"key\":\"procedure.searchThreads\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",2]],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"archived\",[\"opt\",[\"enum\",[\"exclude\",\"include\",\"only\"]]]],[\"branches\",[\"opt\",[\"enum\",[\"include\"]]]],[\"cursor\",[\"opt\",\"String\"]],[\"limit\",[\"opt\",\"Int\"]],[\"q\",\"String\"]],[]],[[[\"next\",[\"opt\",\"String\"]],[\"query\",[\"struct\",3]],[\"results\",[\"list\",[\"struct\",4]]]],[]],[[[\"terms\",[\"list\",\"String\"]]],[]],[[[\"hits\",[\"list\",[\"struct\",5]]],[\"messageHits\",\"Int\"],[\"rank\",\"Int\"],[\"thread\",[\"struct\",8]]],[]],[[[\"at\",[\"opt\",\"DateTime\"]],[\"field\",[\"enum\",[\"description\",\"message\",\"title\"]]],[\"role\",[\"opt\",[\"enum\",[\"agent\",\"person\"]]]],[\"seq\",[\"opt\",\"Int\"]],[\"snippet\",[\"struct\",6]]],[]],[[[\"cutEnd\",\"Boolean\"],[\"cutStart\",\"Boolean\"],[\"matches\",[\"list\",[\"struct\",7]]],[\"text\",\"String\"]],[]],[[[\"end\",\"Int\"],[\"start\",\"Int\"]],[]],[[[\"archived\",[\"opt\",\"Boolean\"]],[\"childOf\",[\"apart\",[\"opt\",[\"struct\",9]]]],[\"clientKind\",[\"opt\",[\"enum\",[\"agent\",\"desktop\",\"phone\",\"web\"]]]],[\"createdAt\",\"DateTime\"],[\"description\",[\"apart\",[\"opt\",\"String\"]]],[\"forkedFrom\",[\"opt\",[\"struct\",10]]],[\"hook\",[\"apart\",[\"opt\",[\"struct\",11]]]],[\"id\",\"Uuid\"],[\"job\",[\"apart\",[\"opt\",[\"struct\",12]]]],[\"lastSeq\",\"Int\"],[\"main\",[\"opt\",\"Boolean\"]],[\"memory\",[\"opt\",\"Boolean\"]],[\"model\",[\"opt\",\"String\"]],[\"nestedUnder\",[\"opt\",\"Uuid\"]],[\"owner\",\"String\"],[\"pinned\",[\"opt\",\"Boolean\"]],[\"reasoningEffort\",[\"opt\",[\"enum\",[\"high\",\"low\",\"max\",\"medium\",\"minimal\",\"none\",\"xhigh\"]]]],[\"share\",[\"opt\",[\"struct\",13]]],[\"state\",[\"enum\",[\"blocked\",\"cancelled\",\"done\",\"failed\",\"idle\",\"queued\",\"verifying\",\"working\"]]],[\"stopped\",[\"apart\",[\"opt\",\"String\"]]],[\"target\",[\"struct\",14]],[\"team\",[\"apart\",[\"opt\",[\"struct\",15]]]],[\"temporary\",[\"opt\",\"Boolean\"]],[\"title\",[\"apart\",\"String\"]],[\"tools\",[\"opt\",\"Json\"]],[\"updatedAt\",\"DateTime\"]],[]],[[[\"agent\",[\"opt\",\"String\"]],[\"agentOnly\",[\"opt\",\"Boolean\"]],[\"closeAsked\",[\"opt\",\"Boolean\"]],[\"closing\",[\"opt\",\"Boolean\"]],[\"keepOpen\",[\"opt\",\"Boolean\"]],[\"session\",\"String\"],[\"state\",[\"opt\",[\"enum\",[\"closed\",\"idle\",\"working\"]]]],[\"threadId\",\"Uuid\"]],[]],[[[\"kind\",[\"enum\",[\"edit\",\"fork\"]]],[\"seq\",\"Int\"],[\"threadId\",[\"opt\",\"Uuid\"]]],[]],[[[\"event\",[\"enum\",[\"comment\",\"issue\",\"pull_request\"]]],[\"limitKey\",[\"opt\",\"String\"]],[\"number\",[\"opt\",\"Int\"]],[\"repository\",\"String\"]],[]],[[[\"attempt\",\"Int\"],[\"gate\",[\"list\",[\"enum\",[\"agent_checks\",\"ci\",\"verifier\"]]]],[\"maxAttempts\",\"Int\"],[\"number\",[\"opt\",\"Int\"]],[\"sha\",[\"opt\",\"String\"]]],[]],[[[\"effective\",[\"enum\",[\"internal\",\"private\",\"public\"]]],[\"url\",[\"opt\",\"String\"]],[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]],[[[\"agentId\",\"String\"],[\"release\",[\"opt\",\"String\"]]],[]],[[[\"lead\",[\"opt\",\"String\"]],[\"members\",[\"list\",[\"struct\",16]]]],[]],[[[\"agent\",\"String\"],[\"name\",\"String\"],[\"role\",\"String\"]],[]]]}",
+    "a118261ec85d6b360c3ad8fa3b3704850e32f849638d7484e10aea1eb381f07e": "{\"key\":\"procedure.listMyFiles\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[[\"query\",[\"opt\",\"String\"]],[\"cursor\",[\"opt\",\"String\"]],[\"limit\",[\"opt\",\"Int\"]]],[]],[[[\"files\",[\"list\",[\"struct\",2]]],[\"nextCursor\",[\"opt\",\"String\"]],[\"total\",\"Int\"],[\"totalBytes\",\"Int\"],[\"truncated\",\"Boolean\"]],[]],[[[\"chatCount\",\"Int\"],[\"chats\",[\"list\",[\"struct\",3]]],[\"filename\",[\"opt\",\"String\"]],[\"keptAt\",[\"opt\",\"DateTime\"]],[\"mediaType\",\"String\"],[\"sha256\",\"String\"],[\"size\",\"Int\"]],[]],[[[\"temporary\",\"Boolean\"],[\"threadId\",\"Uuid\"],[\"title\",[\"opt\",\"String\"]]],[]]]}",
     "a1ad016fd8f6327bb9e60db1163b11666e86445fc8a1da2fc1e20900fff2dbff": "{\"key\":\"procedure.createTask\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",3]],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"agent\",\"String\"],[\"effort\",[\"opt\",\"String\"]],[\"model\",[\"opt\",\"String\"]],[\"name\",[\"opt\",\"String\"]],[\"newChat\",\"Boolean\"],[\"prompt\",\"String\"],[\"tools\",[\"list\",\"String\"]],[\"triggers\",[\"list\",[\"struct\",2]]]],[]],[[[\"at\",[\"opt\",\"DateTime\"]],[\"cron\",[\"opt\",\"String\"]],[\"event\",[\"opt\",\"String\"]],[\"id\",[\"opt\",\"String\"]],[\"kind\",\"String\"],[\"label\",[\"opt\",\"String\"]],[\"name\",[\"opt\",\"String\"]],[\"path\",[\"opt\",\"String\"]],[\"publicKey\",[\"opt\",\"String\"]],[\"repository\",[\"opt\",\"String\"]],[\"zone\",[\"opt\",\"String\"]]],[]],[[[\"agent\",\"String\"],[\"createdAt\",\"DateTime\"],[\"effort\",[\"opt\",\"String\"]],[\"id\",\"String\"],[\"lastRefusal\",[\"opt\",\"String\"]],[\"lastRefusalAt\",[\"opt\",\"DateTime\"]],[\"limitKey\",\"String\"],[\"model\",[\"opt\",\"String\"]],[\"name\",[\"opt\",\"String\"]],[\"newChat\",\"Boolean\"],[\"nextDue\",[\"opt\",\"DateTime\"]],[\"pausedByBlock\",[\"opt\",\"Boolean\"]],[\"prompt\",\"String\"],[\"state\",\"String\"],[\"stoppedReason\",[\"opt\",\"String\"]],[\"threadId\",[\"opt\",\"Uuid\"]],[\"tools\",[\"list\",\"String\"]],[\"triggers\",[\"list\",[\"struct\",2]]]],[]]]}",
     "a3996e924773340c886ac837c914120e4c4843b273e6f38e05f59b21f390a6e3": "{\"key\":\"procedure.createCloudAgent\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",3]],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"description\",\"String\"],[\"instructions\",\"String\"],[\"kind\",[\"enum\",[\"coder\",\"folder\"]]],[\"model\",\"String\"],[\"role\",[\"opt\",[\"enum\",[\"agent\",\"assistant\"]]]],[\"skills\",[\"list\",[\"struct\",2]]],[\"title\",\"String\"],[\"toolBindings\",[\"opt\",\"Json\"]],[\"toolServers\",[\"list\",\"String\"]]],[]],[[[\"description\",\"String\"],[\"files\",[\"opt\",\"Json\"]],[\"name\",\"String\"],[\"text\",\"String\"]],[]],[[[\"description\",\"String\"],[\"id\",\"String\"],[\"instructions\",\"String\"],[\"kind\",[\"enum\",[\"coder\",\"folder\"]]],[\"model\",\"String\"],[\"role\",[\"enum\",[\"agent\",\"assistant\"]]],[\"skills\",[\"list\",[\"struct\",2]]],[\"state\",[\"enum\",[\"deleting\",\"failed\",\"ready\",\"sleeping\",\"starting\"]]],[\"title\",\"String\"],[\"toolBindings\",[\"opt\",\"Json\"]],[\"toolServers\",[\"list\",\"String\"]]],[]]]}",
     "a5aa7cedb81c033029ff343ae2a000e3c30e69e69c29b9602fce7114960f0970": "{\"key\":\"procedure.listComments\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"cursor\",[\"opt\",\"String\"]],[\"state\",[\"opt\",[\"enum\",[\"open\",\"resolved\"]]]]],[]],[[[\"items\",[\"list\",[\"struct\",2]]],[\"nextCursor\",[\"opt\",\"String\"]]],[]],[[[\"anchor\",[\"struct\",3]],[\"at\",\"DateTime\"],[\"author\",\"String\"],[\"authorKind\",\"String\"],[\"id\",\"Uuid\"],[\"parentId\",[\"opt\",\"Uuid\"]],[\"resolved\",\"Boolean\"],[\"resolvedAt\",[\"opt\",\"DateTime\"]],[\"text\",\"String\"]],[]],[[[\"end\",[\"opt\",\"Int\"]],[\"file\",[\"opt\",\"String\"]],[\"messageId\",\"String\"],[\"place\",[\"opt\",\"Json\"]],[\"start\",[\"opt\",\"Int\"]]],[]]]}",
@@ -147651,6 +148132,411 @@
         "procedure.removeProjectPerson": "816d0ff818dd9d9e8ef761d9d02e3f342f2d8e7f6ec7f1492047adc200c51978",
         "procedure.removeTeamMember": "012c0b95439d79418d6ec5acb5a82beab05664bf526c0dccbcdc92e00d393e63",
         "procedure.renderPrompt": "0ec3d070684471c4c89b8e7a1c9a62b1e3d77fa8cd000e4b1ac577a59d51d7e1",
+        "procedure.replaceTeam": "b5b474ebcf7b53d91799fbb387ff849d1bb1eb02c54279e2616b49593777d743",
+        "procedure.reportAnswer": "d0e62c0d6b9ef77d980391955f8954d0b1b0acacf42848a00c93daf4f99ab298",
+        "procedure.resolveComment": "1a1acc750a0d84d352b23eb1cf01a53aacd9d175648fdbf4392a3747e5e7766e",
+        "procedure.revokeApiKey": "980455faa5b657a9c124f31fb19fc7912ebc90dddf7f259f8279dca98c6c0183",
+        "procedure.revokeCloudAgentInvitation": "4717065155322c04ea2044c88edcd40fea64df475cb507134610cc088c8aa87f",
+        "procedure.revokeInvitation": "ebe9e3c7116613fda08b55cabd8b7731a9076056b12eac94ac0b9aa42ae857d0",
+        "procedure.revokeProjectInvitation": "afdf2379e95348f1caf4f6aef514742180555501524b54cc18484e432487f7fa",
+        "procedure.rotateThreadShare": "64419e6f8e5f920e0c1ae1764426cb764c91297ab57ed55945e60514630b863c",
+        "procedure.runAgent": "714e5ba5621c86519d3614313b240a48e06132bc34d1c77c964673feddb53e9a",
+        "procedure.runTask": "8dc2004ec6ffc8efe3b762aaf7d39c21992672a562a042a79881f1c7e022297a",
+        "procedure.searchThreads": "d21a66cfc3b47c9418ef4aa92a4c1d547acebc536ec2bff38ed15ee38dcf9a3d",
+        "procedure.sendTestPush": "b6e38ae51df2ff44060c19db71e9058e5544f531be5d08ab69221efbb5cb32c7",
+        "procedure.setAccountSharing": "6b2d814de6ed58de175c786cb5f972e50ae9f2dbc2b1c118f47290dfbdabc6ee",
+        "procedure.setMyModelKey": "d7e293d4f680e87ca13b87f4eb673d700e78dd47576906ccef99de7c78f0605e",
+        "procedure.setMyModelKeyCap": "599e7ce7d085ec5c26f795ffde09d61b90f6ec9403c0b5afc118bd6603e14122",
+        "procedure.setProjectRole": "9cd4f80c303a9487b58b995117d23e34872179f7dfa9c4a447cf0b048a9aa6a0",
+        "procedure.shareCloudAgent": "63ca9276cc4df67685d447e662925d1e12931d17ce1e02e6de5158beeb52d680",
+        "procedure.shareProject": "dafe39aba7852d1ab06b2c623e00399e3f933311d1100ecbdd1eb83d21ae9fa8",
+        "procedure.shareThread": "a9c61e8e860e39274967d69c99b9f1bd5ab435d7ff70d40a8c19fedb5527e980",
+        "procedure.startChildSession": "dc0ac5281387c47906e1b5c166fe9ebe87e333d74732b107987f4b476942ea55",
+        "procedure.startCloudAgentGithub": "8be1a137a2bb84c199df77b1cf8b32c98137bbceb3c9b7e6ba09aad446349198",
+        "procedure.startGithubLink": "2a4e329afc2515eafcdc6c57d95f6836e77720f8e0139456970a14212bdd0bc8",
+        "procedure.unassignProfile": "303819757c7b79ca96aac58f3b48a7f60fd5f56a39db1603cb026c7534cd79ec",
+        "procedure.unblockPerson": "d44876c60c4948150c318bd873837315f773d8346c30059853259dac0a9042d4",
+        "procedure.unshareThread": "2da634d2a1ebc7eb2f3c6b8c5920deeb51e185d9b68143f8048d1a705a30af9c",
+        "procedure.updateCloudAgent": "a67d763ac5f7a146882cf495f32e9589ca560b6159d96132d5e9bdf27eb9ea53",
+        "procedure.updateMySkill": "0b359c71dd9a5bae4d8bc1dd5a4ca7972507d7bbaf38bf2b5a90b572e4f4bfd0",
+        "procedure.updateProject": "149d148ada044b80731af30761868d4bdf9fd221dc1f3c986416b49197854af9",
+        "procedure.updatePrompt": "ac05608aad614b65b2ae09578228d4d2faf3d1702ad10d34ba5bee93e362ac5a",
+        "procedure.updateTask": "35fa716823ec7c815b3cfbe5569c0d39a2b0e3b024cc45daf20e864a76170e0d",
+        "procedure.updateUserToolServer": "671e06a19b87794be712df2406ae084d98207509c922f8316c1900bbded971ed",
+        "procedure.uploadAttachment": "dbdfca297e3112e98203b1b689b1a1fcefb242efb56e0ea02cc7725e9395f221",
+        "procedure.uploadFile": "a715fe9c840213cafbc3c06ac422f9b20cd49ac29066a9c6222b4d63acbbc748",
+        "procedure.wakeCloudAgent": "fc25093fe76df2030bb9713b885d5dc6d6e6a31ec4cc97954193d242c6cd41e7",
+        "procedure.withdrawProjectOffer": "29c8612251e69f899dc44e73068afd4ab5f7a81385c30c317c97ccc0b7c2e528"
+      }
+    },
+    {
+      "client_contract": "f63ccb60bb69fa6a66fe724a383bbbf15437b33a07a93ed36c325b7f4588f796",
+      "locked_at": "2027-01-02",
+      "note": "recorded by tests/contract_lock.rs",
+      "ops": {
+        "procedure.acceptCloudAgentInvitation": "374386fccbed8f18e6b7c9c43bb882eca0713674cfbd462cf93410072f8a6351",
+        "procedure.acceptProjectInvitation": "62d6f936eda4191d4ada8c349646de3c2d44675052c9cac0242b60ba091f2a3f",
+        "procedure.addProjectAgent": "eac007834937dbd31b5329243d51a3b62c72459332d923d2fa1ca32f59db37b2",
+        "procedure.addTeamMember": "c1ee1e564903536acb852152854c5a575f20c5d1ff801ec53d5ebe076cc65765",
+        "procedure.answerApproval": "bc572ab10473bc3618ef79df56f5710e4cbfffa43cb70bd8a53a0ac037c85b4a",
+        "procedure.answerProjectOffer": "b34c49e97ea05e6cd82600ad12885b6baeadb281530c11de730f555806462e3d",
+        "procedure.arrangeThread": "8408e9378c923ad4a9c16358f447f81c121bd61174632fb60dba964550a722f8",
+        "procedure.assignProfile": "ce7e86ba3ddc015c6425baf5ced6a7e2c80a359c9855df676a4616a68d2b11b3",
+        "procedure.authorizeUserToolServer": "d57b731c54b6689d36eb822290f3adfd6e6a25fe98ae540135d82d2a505b1c97",
+        "procedure.blockPerson": "fb1334bb8ceacf215c0665c2212e248c3c55d1d7aecc1bfb6b318a77413d874b",
+        "procedure.callUserTool": "683121d073cf1d43684d070fd3e17fd38d83d934664ff482eba1ff845efa94b1",
+        "procedure.cancelThread": "21b2666df26c419bfc250512e1c1f04bbb76e305ab4a7860839765f234a3c78b",
+        "procedure.checkRemovedThreads": "8a028041eca1d0374dd4425bb2cda41246ce812fc4b6d8caf4a0d85491ca346b",
+        "procedure.closeChildSession": "2cc12ad687d790478e56bcb7e221456551d3bf47e15bf524f5582ac6eb046384",
+        "procedure.closeProjectProposal": "ba546b7f06f31dfecfbde26199068c519ba401aa9f6febe6a9775fe9005cd3ff",
+        "procedure.completeCloudAgentGithub": "fc070239b0afde2bb7be2f7d1732d02452b183eef0d31c4116c0fa50eda9be52",
+        "procedure.completeGithubLink": "7640e5543d0e72e41566d9a2eb6704cacc8a04a5d79ea67d7316db7833e1abe6",
+        "procedure.connectSharedThread": "975fe5d06a4e3d6cda4a85df694586d6b7735769a1a444bd91b0a5eebdf21c6c",
+        "procedure.connectThread": "5e153efa1a987640c45a53b1134ce4bd90ebc7d02a896fc25e66eefc0b11fcf6",
+        "procedure.copyThreadToProject": "70bbe87f49c062e244fccf323ad1d8679084b65baff343cd84abde1eadaaa5bc",
+        "procedure.createApiKey": "e3cb49d99757227aaa62f0b3d62802e95cdae97b7e4ad5be78c18b0d67b4c829",
+        "procedure.createCloudAgent": "65dfa7776fbec2e2bdbc2f0a2d03324b166d512c922b078b6f955b0d0ccc8c66",
+        "procedure.createCloudAgentInvitation": "40055ca7515ea5fbf3cf4e32924a378daa2ee068417b3d7301c05217c9b7523e",
+        "procedure.createComment": "dd8ec2d7f7de36730541c1c759deabc1d33f60f1e5ba22a895d64236ce96ebfa",
+        "procedure.createInvitation": "09a851cdea9642edc4c037264cb4615edb60e6460a884f67a9f65611f48b16c3",
+        "procedure.createMyMemory": "fb834d089e58ec82bd0335bcb5567f3da36b7d7a11d7d480247610477700eb1a",
+        "procedure.createMySkill": "f190b7ec200418a18c4a50e7813d1f6c7564cce58df6f60b811081444eb588f1",
+        "procedure.createProject": "e5a82450529596a9f0e4156e1f1b31c4cbe977f75b619fb927072ad10ab922b1",
+        "procedure.createProjectInvitation": "8401e30ed2ff5c3e30650627a2db0475017c37d8db229bf4631068411822c6cd",
+        "procedure.createProjectThread": "5cd414b4162d647455c3c2145d6babfc4d76224fe9823689cabefe5eb292755b",
+        "procedure.createPrompt": "44eb851ee81e61a263c315f7497c9b6f92fac324ea4a2644768d75d5cb8b6d3a",
+        "procedure.createSchedule": "db99e368a72c1be9169a15335bd367ad00ab1cf8d273527390b88ebe41bd81c3",
+        "procedure.createTask": "b922e01a315d70847e9cbfbbcbbac7c92ece114715c06158ccb43aa2089799cc",
+        "procedure.createTeam": "56ef2451ce31f7aa5cb7131ce0740c3770db51a1aeacfa667bc0c6a4236fd219",
+        "procedure.createUserToolServer": "343f388653e3c704111316bd5dfd6b0a5d6a915d1cc9123ec788fb043656f567",
+        "procedure.decideCheckpoint": "fee76c7fffed5c804d2abb30906cb5ab6c30b37787794ebe75442dc3042361c6",
+        "procedure.decideHandoff": "6afd2d85a6b0a03398fdcd1c8eb57da1b5d9c1078ee8daab078c68d7dfff1128",
+        "procedure.deleteAccount": "099df2a7a7e6fcf62250f0ce1743ddc7a175672812244bd786f5f2774e65a614",
+        "procedure.deleteCloudAgent": "3ebd2a86e29cde5608a6e6e283a52725aa1660ee06530f4f6cecdbd2c178deaa",
+        "procedure.deleteCloudAgentGithub": "0154a9a6b48528858a1f35a6e2533bb7852d4e5128cfbe87b769faf58007dacb",
+        "procedure.deleteComment": "fd6cbddc93d0a71a62e8c6e8c9806ab15f86bb4a05fb75022cef5981e08bc770",
+        "procedure.deleteDevice": "9d281c318b776424cfe1219d4a92dec7149d57b38603ddc46659903e60e146cd",
+        "procedure.deleteFile": "10257be28850ac3ef59e45ce84c4f59d9b58140a461c6dc42acd7c899503fede",
+        "procedure.deleteGithubLink": "dd22fbfa92a1712fc0b2507ec18389e41fd81f7d8e3495a74c95a110ec52e361",
+        "procedure.deleteMyFile": "37020e394c7d6bf7daeebba17d65bb517bbea96fc59137083da81716fc88392d",
+        "procedure.deleteMyMemory": "4844fcd4502f9c2e917b96f4f499a44c6d0886ffe6664c0a30f7fc34574076a0",
+        "procedure.deleteMyModelKey": "b22878b6a148b9885d1b2cfc65f11bd1f286a72ca54dc19baeccfed054c88c87",
+        "procedure.deleteMySkill": "824b8c48f73c87822e3977c0ddea9eb9d757cc0ab12bdc8e09413390d2d27dc7",
+        "procedure.deleteProject": "b43ece5bde44af20f8997b6c66d0d31cc693156b126d4fe98149fe118c95cbce",
+        "procedure.deletePrompt": "df398bdfc0cafb0785adca6894e29e4ef29665f651a8a453442c055f1c66d2a1",
+        "procedure.deleteSchedule": "5bbdfa356fa1e8f7afe4657c5af6ab6eaea9f51d6970f72ee41712b57a93d839",
+        "procedure.deleteTask": "9471ed531f16ff2dc1534b74d80a96baa6761446e6c987878c21c8016bf69063",
+        "procedure.deleteTeam": "ef190e56b7b8a8d203e0948b22803956092f942120bfee9dc31cf286a787e08a",
+        "procedure.deleteThread": "503a5360ac648d8807a3a56f254004ce8e04fb9388521f227bf94d2dde963ae2",
+        "procedure.deleteThreadFiles": "75fe42837a408979ff45cddff306bd81fff42069a54f89b968cd879429d74254",
+        "procedure.deleteUserToolServer": "87fe7c9bbaf20d1d36df7cf3514090a49fe4b5ea3afb6b3a1f3b4b6f95e99dfd",
+        "procedure.editMyMemory": "7c6afc7e80728137f7f8ae1430cd6bcb067f4e809047498a796219680a333d6f",
+        "procedure.enterAccountProjects": "8acfede273eb2c449caded88e9db65469c887a78623d3fe155ad97aa6a6e54db",
+        "procedure.exportThread": "a44c4c1916a014c355dfa12fae5c6213dac82f24aa718fd6991d6631817eefdd",
+        "procedure.forgetMyLesson": "43831e975a7a20737efd3f7ef8ff029b01595e654e266337d0e4b1f76f489985",
+        "procedure.forgetMyLessons": "38df0133393364ed1f42febc7c3a22ac3307b292869d7a3a7a3a77c7587c66c9",
+        "procedure.forkThread": "ff22f4c36fc5e1f6a43f06dd2f301d5ec3ca8e45ffc40e9802e6793d90cfc945",
+        "procedure.getAccountSharing": "a012bb322d6c806021b83adc3cc6be9beedb99421a3b1c9dcc2528edbd2e974f",
+        "procedure.getAgentCapabilities": "3b0b314a1086ecb769cc1a395a6946f2251126ad91bc8baf98791a85d59a0724",
+        "procedure.getCloudAgentAccess": "51aa2b05dba947b0514d09a1006649ea632a12ac10cbd5e3ec7cc51d9593074f",
+        "procedure.getCloudAgentGithub": "304df9b94ea220872d9a1f368cd9decce937e1dbaf3d4dc142f201799a8c9478",
+        "procedure.getCloudAgentOffer": "4b691750ead474ca72580aa5fe076dc11b2ba04eda026c364ebfd3b5476e3f02",
+        "procedure.getCloudAgentSharing": "628278bd2504402bdbada826436d195cfbadce3d6a7e6d9b6d190ed78b312bcd",
+        "procedure.getConfig": "f1a8a95aae4a59be77a2c81e3cdc1b905dc532787b2cce8cf3e788361aef7836",
+        "procedure.getMe": "11525473c868f394d1efa1c8857c0eca9a036f74cd170beec63a51b2de1088b1",
+        "procedure.getMyLearning": "23cc8c6c3062f8bf7ecacc112d87c3a93aed8e9e32a5ddc275ae95c8deab0bb0",
+        "procedure.getMyMemorySettings": "4bdf55aeb4ecf3cc38644f6eef9b4084c945ff8f6a57ac7d8b69930b00b2d6b0",
+        "procedure.getMySkill": "d96d9c0281e0aad909f54271537eb8361f3cc45171b53b059a3e0e0fd3c59e3b",
+        "procedure.getMyUsage": "4036b7cf1a7093c2684a9dea161f0de7018aaf6c96fc15b77dfe7a8d1952717b",
+        "procedure.getMyUsageBreakdown": "6700387696a09ff83e8eb3b2db46a2f3ca249cce0ce573b08b8b3ca7544a3860",
+        "procedure.getNotification": "7959b4f47978a935a53964993cfa2470d4e7a20dc55bc4bef83f09faa0c67a6f",
+        "procedure.getNotificationSettings": "1a5f3c2003c71cbdea7073dabd1c835e06b67ec310fecfb8a610146f38d1eb8a",
+        "procedure.getProject": "9566d3be37c7c8fa0e1277d5484bf381ceae67f2167a7851a6e5f4a6e70f6132",
+        "procedure.getProjectAccess": "bec6962d6441c7b1a1aececfbae75a05de694580b462f6261dfa10fe73dc0aa4",
+        "procedure.getProjectPledge": "359102b91ef71c6a68ad65f4e022a912c4c7ad71fa98d1ccdba6a78f47112409",
+        "procedure.getProjectUsage": "8cfa325bc5ea10abbd95f1ea2e704cf99071e50b1ce9aac89662d8feb6662cd5",
+        "procedure.getPrompt": "46e0504db61d28f641a6365ac64095234e02bc9b7c074399b2a30e20c720c7fc",
+        "procedure.getRegistry": "6ecd45846a7f3321bbcef3cf52c63ff789495493cf8843a035f98ae821d1e547",
+        "procedure.getSchedule": "0a0fa803dd3aaaddcd3afda7cfa86dc927cda4abbb4e2e01eff6f32a8edd0ba2",
+        "procedure.getSharedThread": "68862c2816b9c9d9739c5f2ba02f5842b35eef1f998114431c528bda209bc541",
+        "procedure.getSharedThreadHistory": "1eaf2458947d86dad1daad6af080e0707fbeb0b22602091370ff33abae4266a8",
+        "procedure.getSkillMarketplaceItem": "d47e1149786fbd2b23e45bf6ef274d36a497c5d5f7142069605500dd5a3658fc",
+        "procedure.getTask": "e4d5cf7e1fe4ee60bd57199ab8cc01a654f5c01367bcd4193fbb9b6a7240981d",
+        "procedure.getTeam": "634730f424556f960d2d194bfe7f8c8eb9e7c321e4881210ba38bdfb1e817d62",
+        "procedure.getThread": "fef962a3418f74fd4e2dfa7611bf9936835414f5c0425c18e1ece49a664fbfcd",
+        "procedure.getThreadHistory": "72c6932063419caffa0a5c0f7e4b0225ea6fc6ae3650b0bedcc1a7c5c29c1ed8",
+        "procedure.getThreadNotifications": "5db07fee9d9b5b8150821639bf1f9ee4700960150d6ea08c4e2e902443134988",
+        "procedure.goOnInAccount": "5d4046159e95483969c7457eb76d37c9e3e7d10e3f069b9a8626af4b587b231f",
+        "procedure.importThread": "0e72eafba020cdde950aab53ad16a3c4b31dffa28fc2e0b0aa79bb51c239921a",
+        "procedure.joinFile": "708c835d3e84a7cdf55e880a0617b0005bf64c8ad5d2c95db52b3a656ea5545f",
+        "procedure.listAgents": "dc22552cca5e5f730d14b7c829d6de63e6b4e7a4c491ea9a73f871d947e0e2c1",
+        "procedure.listAnswerRatings": "1ab8fb01e30092e949778aeda9a7061988baad2613d906ce6d011edb40c4d210",
+        "procedure.listBlocks": "c50e18516024c6961e11c624c7cf68c0eb913afed5a6aab64e1b6a062bd13b67",
+        "procedure.listBranches": "345210f7bbc2c28c166b247bed37c7dc054ddb6fb9feb7d5d63b905c917b37e1",
+        "procedure.listCloudAgentInvitations": "c99a1aaff7ec83a9320b84d315e897ac9c4712886002b2a617251c6c9ad926f4",
+        "procedure.listComments": "a85d2cf25e27f7618a6146178fcb56dae5f88538165297107841d62aa37e0d10",
+        "procedure.listHookThreads": "6fa871cadfe0bcfc8706483cdc7593b5a9464e90da2d309c811f356916112c74",
+        "procedure.listInvitations": "3c203c2dd59a4b873c937589a1d1aec99e7915d61516305f9bfe79b5443e7333",
+        "procedure.listKeyPledges": "5810273b377f45e07d2931548c25f478d081f6e9980fa2651f74fdb5256a5deb",
+        "procedure.listMyApiKeys": "500739349ea211402206b37b01675664b8e41a42086bbcbb927ec285c9517b6c",
+        "procedure.listMyCloudAgents": "4e32b9535680f86579b91e03059b0d79bdeec4b2b7644dbe4317a9249ef9f26b",
+        "procedure.listMyDevices": "e59cc37b0420b435033beef3693cda6d46162d803437cec843dfeb0b21c7d413",
+        "procedure.listMyFiles": "37b9d345525035b9b79c97ddc77a73ab2d1d3012f38857123f9e63031935d373",
+        "procedure.listMyLessonPlaces": "5d15ee5746164357c4961680c5e77c4a345fc36000e2808c6332caf6f81dfd1d",
+        "procedure.listMyLessons": "efef94002bbccabe70cf2227146d1f1574f81006dd04f4610c5e69c57ed23be0",
+        "procedure.listMyLinks": "0382cd5e441f13c14cf65e056c1859871b6eaf9a15f7a54e6e93da8e04a89b8f",
+        "procedure.listMyMemories": "43bbd61f1272521afcc621977159d7f0b8851104e8d5d6e787fd753ae6debacc",
+        "procedure.listMyModelKeyProviders": "bf2f10e10ae434b4944eaef2703c71427acfd9b4c20ab682a756070d742e3d8b",
+        "procedure.listMySkills": "f14bb2b3bf37edfd5159f402cd652fa2fc0271e6562447817908118b9cbbcb64",
+        "procedure.listPendingApprovals": "b3f7fab93ec88bfd96c96ebc4a3a3694f70b999f8dcdd84060590c79d3cfeddc",
+        "procedure.listPins": "4b8ab664add7c8432abeb1e5e9f315b5f187290454243f8323a726cbe0796390",
+        "procedure.listProfileAssignments": "b6f43654cea361b77d8a5848c4999b91190a1e0530d76fe043276cebe59f62a6",
+        "procedure.listProjectAgents": "bd2d39900d4991ac05925ec70be986ab32cac120df9000839eeac9584fdfc015",
+        "procedure.listProjectInvitations": "de80152343aa4819774c8da6717bf732f23a97c86cc8f5ed3cd9aca7df7411ed",
+        "procedure.listProjectPeople": "471796a07db1855d0ddd9ec04d9ee1f746e8e5a8192e4512a4856bf7d53b3796",
+        "procedure.listProjectProposals": "7e181696ca0f31f5d6ce886706320afa3c12892b4afe87797d4025eba66f60d9",
+        "procedure.listProjectThreads": "541a25bdea9e889d5f4557c7db654019de3b571e7130629db04d83457c797dd5",
+        "procedure.listProjects": "53acde8e583a0f2c9770c2870aa2bb8fd842f68f5c025338ecc8a4e71b1d9cbc",
+        "procedure.listPrompts": "a0668f1ac4b4fd2d457d6ee6f217bc2c149b7532299e0099fbfc87c6052156fc",
+        "procedure.listSafetyStops": "a873dfbcf37d61b8c4293c19610fe84d939c4a8bf3b5c540a606337176dfac34",
+        "procedure.listSchedules": "d1e9ccada658fd2056b4225b5d38bf80470ee9c04b0e9756895f2a97338cd401",
+        "procedure.listSharedCloudAgents": "1832abfb4123599eb1a1fdbc8836f88fcc379b7ecd7969c0d0aaa9723fd92008",
+        "procedure.listSkillMarketplace": "c7b6a5ab137c64bd686d62d18b1fa572dbfa3445e7e342bd85821e4a97d16183",
+        "procedure.listTasks": "704ee556bd339ff5854f9d21f599629ea4b7d3ebd60a6e3ffaae9018249074b4",
+        "procedure.listTeams": "8f99110cd2542d0976426ab947d17e84ab829107686998afe7edc2d5358c7427",
+        "procedure.listThreadArtifacts": "157314f36ca5a588750c5b4998c11ea97fc39b5801d12827f83e95e856e934aa",
+        "procedure.listThreadChanges": "8c0344ca7b03e34a75ac7f6f7e412097440dd724ef874ee201225b46eef81054",
+        "procedure.listThreads": "81fa8cfee1ec7c71677e16815f2012fa1a040e90f4e919b584f40010a29b36c9",
+        "procedure.listToolServers": "bd2b45cb794aca4335507a115c4d5bdd1a74863fe35c7e799e8a7aba92ade708",
+        "procedure.listUserToolServerTools": "90c297248b8e969cadd05bbdb445f2977fc51cb5411155d2737d127783a34fab",
+        "procedure.listUserToolServers": "5c0ed6f768830a9a34c3d6a5b0642d2c89394d9aee5ec12a5f34ed63a1eff823",
+        "procedure.offerProject": "d4b2ef9f8393d95e47cb4abdf1d89e384d9e54ef3b62c78e175dff892090f2d6",
+        "procedure.offerUserTools": "49cd7463fcb6fff24fa5c95f0221229f29adc4267adea78e3328bc01b9257e49",
+        "procedure.openMainThread": "811a025f7bf1516113aa32e536ec9724f2f2cbe797058a89487428209af35c0d",
+        "procedure.openProjectLine": "69f5dd4edd3e3e76ce13b4b96ec91bd3e8517ce3d800f4ba050a0a26d6345903",
+        "procedure.patchThread": "5047ff97981c61d2cd6d91b605c147f65c0092313f82ae3a79ebf8ee62a52468",
+        "procedure.pinMessage": "3177a578e5005d92a7f7cf34d2651224db1b19c62608e0b6cd690f43b01e881e",
+        "procedure.prepareUserTools": "8187674976f3ba27df401feb783e83b1acd94d551251667ccb214a14c2fa683b",
+        "procedure.previewProjectInvitation": "39882431a8576134aea50bbd795abf999ce1ae8fca6321a4f937f212186a3f5f",
+        "procedure.putKeyPledge": "611aa32af47f3c3c968c68b0d2c4b155a21a17fc106c0e1fb7e37e1ffbabe826",
+        "procedure.putMyLearning": "6e93168dedff056b1d53510cb5b803aca16aa98abc51767bb9d822f48aa9743e",
+        "procedure.putMyMemorySettings": "4774198efbedf51f9eb3dfd497f39e31b3b8dd2b44593a7c9ed249f0583047ed",
+        "procedure.putNotificationSettings": "396495b7370268597132225a389e21333a744eba27cd19fa105cb24efdad6c5c",
+        "procedure.putProjectPledge": "dca7bb87a5d161d1d24d78a07aab985537b84510d873f403c22fcf4bc4724768",
+        "procedure.putThreadMemory": "f36bad7ca35ed030d2f76a8e5d16771425df013fa31fa97ad765e40ca091c385",
+        "procedure.putThreadNotifications": "dfb78d46dcfe89b69d33f9a3169402d90753e88e6993867546751a0137d10076",
+        "procedure.putThreadTools": "6cdfd83ce353c843ccddbb3d96a739764b70aab5967c47b09e4f355fdb3c8008",
+        "procedure.rateAnswer": "f779c2b574f3be8333473d06c512181a3395acf2b7347fd03f4cae78439ea840",
+        "procedure.readArtifact": "1b470dd4ed9c9f1bbcdad53a63e18a3f0473b02a5189e4d9d4e29bc537ed025c",
+        "procedure.readFile": "c978e6d935958f3a61e5b1d748ce0546c122e45817e8cf68877a71d31483bbe0",
+        "procedure.readSharedArtifact": "cdb00e27d4161770b1c8f7c9cacd013afb0e5af1f3b2ec76bd1bfb74ee05b172",
+        "procedure.redeemInvitation": "4f4685635f9c88c4f59b6490953e26e742792a84aeabafc2e64a3fa835d871cb",
+        "procedure.registerDevice": "d2a7549b28626a7a23af243a7932a2fe57181b0321e8f1fef437ba1fa7da610d",
+        "procedure.removeProjectAgent": "a7f1b602a0970b9b9aa381ac7acbf8d78e3624fcfc05af00a3e73a21e0444d30",
+        "procedure.removeProjectPerson": "46b39362184b152506662d5d0caf9aae3b24f6668beeccd7605246b2e9f58546",
+        "procedure.removeTeamMember": "2bfa221c047d9f071de2be624b58229c1be7990847df7f4f7ca4aaca4d40d906",
+        "procedure.renderPrompt": "f91336b3f884d1e8a2e897c3267b663a24d21f87a77b6b74c52bdc9670dbdbe1",
+        "procedure.replaceMyFile": "a6e076c3ebf6a032a7a4c6d90d3039067f5dd55694e60cbdc6aad46444278194",
+        "procedure.replaceTeam": "5f7383c135457de8d3e5e2a34d69ba53a191bde3dd3e9e2454bd23e561a606cd",
+        "procedure.reportAnswer": "25a8fb83bec6ff4feefc1884ebe8b4c0d483842bb8d799b11dedf7c521353e1e",
+        "procedure.resolveComment": "16371d43a959892f928142aa6a47f400a154ab2b1923787b31a585c9373074fb",
+        "procedure.revokeApiKey": "72fa2b294ce17591b584ba73c64ddaeebdaa861be76b0556ed9e256d70b88a0b",
+        "procedure.revokeCloudAgentInvitation": "4e5519ac255a5ae0acc2b5f5807192c5ade162787451c404d3ad785f938e712f",
+        "procedure.revokeInvitation": "25725f8a3e75ae78e666585f11f947dd54e10be9f50e4895f2e307e2cfa26f43",
+        "procedure.revokeProjectInvitation": "bfa1ce2b71cd06cb6e95d51be92b98cd1eff2ea3c1dc9fc9797075ca3fec60bd",
+        "procedure.rotateThreadShare": "78f624aeee629d61ebfc08ff31e8f34ce76cac4d05948a0a857bc7dbb06f592c",
+        "procedure.runAgent": "4212212401e190be9cab1f6749cb372fed3e2c5156d7b457547c27396945687c",
+        "procedure.runTask": "079f8e5788540e15826b5483023583df7fbec00482262ab10500a896093b2e35",
+        "procedure.searchThreads": "8f250847aa4cd685a6141e5df5b229def601611e3327004605c73609d64e263e",
+        "procedure.sendTestPush": "e2c7656a4d4fda2900f4ca65302e25ef78d6526eb9510129aeac584b54896a54",
+        "procedure.setAccountSharing": "1b6cc34f905a2f137183d298a2d08658dcfb5b12e0eb4a969015f061078a95ea",
+        "procedure.setMyModelKey": "fc6c6e45f73e9f63cf39e395299804141b512f4400ca91be1a8c3c9fd883a175",
+        "procedure.setMyModelKeyCap": "d185345c9443b477b30391e04dbf9ed6a5244a39d620979549617bec943d97bc",
+        "procedure.setProjectRole": "91ed169f7519fac9501dfbca00cd5ac1e039755cd4d8a430ca28dc2f0532a53b",
+        "procedure.shareCloudAgent": "51a185bc6e2279bb0f0d9f376968f0e494c76dda8d51e21c11de5c120ce22002",
+        "procedure.shareProject": "be6ee515da946a2d75760e8992aa9900bc5d4fd4f06ebc19cedea030650bef84",
+        "procedure.shareThread": "8ad5f1a20ff51f875ecda640efbe980e79f9c3f98728af6cc7f60768a0f9b6d7",
+        "procedure.startChildSession": "8bcc73b1405257a5d642ab5304cf022258c82956b22734fa24672e28c28f17b4",
+        "procedure.startCloudAgentGithub": "6ffc0beee1131d4c360d1c659a1f62d18fbfb91a1e9b1d317a0bda56be882e55",
+        "procedure.startGithubLink": "8bdbef54538dfaa39ed3dac95fb231c62812deb81db00bc876783129958b8003",
+        "procedure.unassignProfile": "666fc5e791d257e20b605a444469844ee5b7e0da404d323aa13aabf382d34d21",
+        "procedure.unblockPerson": "0a697f6848bec1ea16cd2ba8d49998e6d47ce9e221928d79fed97c099877b5fb",
+        "procedure.unshareThread": "79fb84d794e7d20502ec251c7be5693f360ad0deef58bf8c8eecdd761c3b3832",
+        "procedure.updateCloudAgent": "6a7d0cd7a48470b236cf258589d56c8e4a75967fd8d8bed9e2f0999fe4e40c35",
+        "procedure.updateMySkill": "f8465e224cc8598a9eb75a943c62276d4948616f8cd05866b5adf50452193e09",
+        "procedure.updateProject": "8027cae0d26c059387dc82c03efdde4f4b9af0f16263792fdb41d9a8de702b49",
+        "procedure.updatePrompt": "b91c0508bad712d497ea9741d4249ce5a62903c229fc87e8f08e1d81f46c576c",
+        "procedure.updateTask": "5ad5de765b567004a1a7d18f5c4996560c4c8301c782b77bb696abe5cac8751e",
+        "procedure.updateUserToolServer": "be9e63d402e7e0101a15ad3f8c9ccad0ddb0b8630f6632655654a29969a1127d",
+        "procedure.uploadAttachment": "bfeeb479cddebb07e5a32755abaabb94585cdf7e006459cc6e73ca1fbfda1eb3",
+        "procedure.uploadFile": "7bdd3588ae140ae9e5ad33e23d813dc23082fd672f16fc97cf0615ed2cacbe66",
+        "procedure.wakeCloudAgent": "f204e5be420024d3b8a99c7d97f42c208ad8eebcab5d2bcc9d9b057f27e97bdf",
+        "procedure.withdrawProjectOffer": "2f513ef700687109522bfb5d55373e5ab7e89fa7c66b80e0dfd05ea49e820a40"
+      },
+      "shapes": {
+        "procedure.acceptCloudAgentInvitation": "6e78515f58d47513e1d7b2076daba7f27c73011bb1e26076a04597ee6df4a29a",
+        "procedure.acceptProjectInvitation": "7996f7f54e4a21619ad5fbc273d694ea963fb36cb07fb614eddf17dd8a3f5dd9",
+        "procedure.addProjectAgent": "e4fc8ee1a4379c440c7f42c47de1d44648906af4ada583dc25e3496ffd8b0cf4",
+        "procedure.addTeamMember": "8b8643423b531a4d178e27fe1d3b4a401143ece88c8add86ff31c9b1a398a0f0",
+        "procedure.answerApproval": "6eabee8420de5838a68a65ffbf7e432b075c9b6d1ff40c8fb50295fd0534b4da",
+        "procedure.answerProjectOffer": "c6799deabbb1a3c1b8fe67f0da1ba1aeb3a52e9b5baf70663b54c2be8c5baec9",
+        "procedure.arrangeThread": "091553d231aa47daa4cd331d31b08fa705f0d27d661786212f9082fdd3860438",
+        "procedure.assignProfile": "3f8eeddd6f504e305ce922b87e234b1b07079f3d18b9222ad7bb75ead9566a76",
+        "procedure.authorizeUserToolServer": "72d654eec187d58db43d60249d9fdddfc8ff48912556fd2fb566c999966c7036",
+        "procedure.blockPerson": "05bb5e2dc3b46120e5aa55b7f3970f874f0932628f59e2a5155a15f4cecb516c",
+        "procedure.callUserTool": "e87e97b14a2d38545a58f32da94b95385762275e887666ec0023a9b07c02d0f4",
+        "procedure.cancelThread": "b1ec58fb2e6e75a78aed9cd11d95b7a509312aa5a9cb2f4a012b881792baf23e",
+        "procedure.checkRemovedThreads": "d629a5ac709a3d59c367a4321deaec9cb04e845b4f504ae2a12b3b42a63d2316",
+        "procedure.closeChildSession": "66113a6a13e502ab4e49f379eef8ad6fd0594dc29c9ca110a31aacddfa8e5211",
+        "procedure.closeProjectProposal": "4c4743ef111752cea683c8be24902a1d166442e56c9edf3634a67c0987545e4f",
+        "procedure.completeCloudAgentGithub": "6f2b99a8cc19ab0a022e88c46a89915a09b247b82b45db58b88f84ff734db489",
+        "procedure.completeGithubLink": "6224b3d521e02b3a3491cfd66b321034df3bd63b09e0666291b9336a2803ddbf",
+        "procedure.connectSharedThread": "d14af7c90c9f83cb933115677895bb26830a5c70b2373d8d1ed5957d9d782909",
+        "procedure.connectThread": "d3926831334aef2b478754132db761c0411cd2a084163af0239e52673e8651a6",
+        "procedure.copyThreadToProject": "defe0d3475140b80808baba7b50cdee1cfe35c63f93e5cd3a9ca7c431ab25ddb",
+        "procedure.createApiKey": "23443b14ec8229213cdcfc23fe381661f763aa8a86f52f081840bd1a29aa3fa5",
+        "procedure.createCloudAgent": "f714790b1661f435eb7c460456172777c243ee72bdd02bb417f9e21e26b734e4",
+        "procedure.createCloudAgentInvitation": "8cfbfdd52ff58fdbf8e11a3794a0ada4e089372daa525a9ee9a83d36cca7c3db",
+        "procedure.createComment": "05084b054cbf98b01310f7199677e838809b0ef40d269f948bb58cc5930b3b68",
+        "procedure.createInvitation": "73f24a1431c2affbd24e432d67bd5051a4af3101cfcd9ac76b72578dbc727562",
+        "procedure.createMyMemory": "871558df8dbf407868ae713773bd51bf4e61845bd827cf01935c23577179944d",
+        "procedure.createMySkill": "770866fe5888edc37da6137994a00df8939905ba7f660595d9e680e43074d1ea",
+        "procedure.createProject": "8e35b4ebcbedf9f2fa50fa1aab6e43a438069fde8f736d408adafd1c2e5a3ac5",
+        "procedure.createProjectInvitation": "9a1c0cd7f24ef43d246d3e19d7a3a13e5afd167d1d87a82b83c9543f6b7dce0a",
+        "procedure.createProjectThread": "5709042bfec86a247d9105628697f0e480500da9c31e92b049fb3da421ade139",
+        "procedure.createPrompt": "96915e252f19f1e2259cab3ad75ad19ccbf13e99b973a080ba7602acf812f2b1",
+        "procedure.createSchedule": "5d5beb1e29db817d355c9a9b9766d005f5b2469261666517c1ac7addccc1f5d8",
+        "procedure.createTask": "a1ad016fd8f6327bb9e60db1163b11666e86445fc8a1da2fc1e20900fff2dbff",
+        "procedure.createTeam": "7fc53fab0ba6cf99c381168fe6fd51845901b8246fa09332b7f85312bfb56dd4",
+        "procedure.createUserToolServer": "472674857ed917997069abbae11b21c334f909c3ca87fce01750a7dcf6707216",
+        "procedure.decideCheckpoint": "3e783e21d5ca9cf632da67c8c4c609c21302efdc3e574496e0227dde7f64852d",
+        "procedure.decideHandoff": "d61b90c2808d2d04cbf5cca39e7f0cd9ccc2ce52c4269643bedfe2df81085b42",
+        "procedure.deleteAccount": "16ca0129980eddecface9894d55ba068e3a28032d6810a4cda5ff12f6d420cbb",
+        "procedure.deleteCloudAgent": "b5257f90a20b2b25e3aaf61db1af0100b733ad9d333ee7b73c069b7b97ac9c7b",
+        "procedure.deleteCloudAgentGithub": "58bc2a7c82c9a0541f8ff2e9489c3854952f9b5c0acfe8e6798fc01b596445ac",
+        "procedure.deleteComment": "c237aa465410ebae57ad1aecbd2d5310721a0cf9cf1547a4862a2c4b36a2444b",
+        "procedure.deleteDevice": "1b59f14dee4859e8f47f34c825c82b1ef2d2ec00ca94a3c026084c469c00e499",
+        "procedure.deleteFile": "407f93f6dc90c0cf60af4b06906e38f93cba86d4cbe4ac3158d3ed5bd96662c4",
+        "procedure.deleteGithubLink": "d8c8d92c73b6524108ed500c34e01c96374bb4fb48d1c6bc0be63bfcba5322a6",
+        "procedure.deleteMyFile": "95cbceb5fe22c3d1cfe73553cd48d34659396e4f0a908b2873ef7dcc43299006",
+        "procedure.deleteMyMemory": "f6c3683cb65f9b4ca97d14eb1357c6d86a6e7b8a8e82a06b7fd5a70eb0d76e9f",
+        "procedure.deleteMyModelKey": "5ef09c2805765fe51392e5ec1019f09380f9d6f363269a8407c66095d4a8a915",
+        "procedure.deleteMySkill": "bd5e3875f5bba86dc42693c58fe47df99c08e4c5935cfe07d902b82e953233cf",
+        "procedure.deleteProject": "e4717098be5aa1e487ffc392bfa59f47ba4391546aae29e9d17ea4632037bd32",
+        "procedure.deletePrompt": "630d1694204c33f61b273ff12f926415b8d2a19a8fab9fab8d73b496971378a7",
+        "procedure.deleteSchedule": "368d4fcefc2baf1a006faeae525ef98a608ebb10f33cd40312d99304865e87ae",
+        "procedure.deleteTask": "0fac3e6ee7fe3e7f6e576a654e7d27b25fd46e19234185d94d90ca5926691c41",
+        "procedure.deleteTeam": "ec7e24eb3a094f07d8800fd1ded74de0f9894542c0ef104afdab53ed7e3ac759",
+        "procedure.deleteThread": "54ba4082361eeae0bbe3018c63ab489870aa46cf2830845b38dc1a15446e10d0",
+        "procedure.deleteThreadFiles": "93bc06e1006ee195ffa399e0bab40cb0d597ef2c315156702c78b810dcb0d8b1",
+        "procedure.deleteUserToolServer": "3c80af5b2ee3ade0bf2225cd9f5bc9ddcd0498b4f0e52e778c95a8877e455ae9",
+        "procedure.editMyMemory": "7761cc904d3dbaea68dd17f5b55e46268f9f80da6b0f028b73ff10edfaa4029e",
+        "procedure.enterAccountProjects": "f30aeac1da5f5fa3597d49ab935d5ce860303a8bb389a1386db0447acb0f0db0",
+        "procedure.exportThread": "17bd1f9aead902de5b178b3ce1ab5f5cd66e1924c750e517caaf8e4ae1330ba9",
+        "procedure.forgetMyLesson": "c8333ec04ad45f86dda86e8624cca696171a85473c489ea6970c6d6156813032",
+        "procedure.forgetMyLessons": "2894b3be2c8917334ce58b1ea6dc0a908e332f0641969ddbd04002fe8b119096",
+        "procedure.forkThread": "07f35c3d9ac143b81a5ae0c4cff44e3530fe58d4770d9ca45e720ef669db045f",
+        "procedure.getAccountSharing": "7cb46b1b84e4942b408c13fad760955c932f73f0210f557d22baeaf9ed9a8ed3",
+        "procedure.getAgentCapabilities": "dcef34c325e789c341d7d616bb9fd420700864c161cf21afbc5753c6b9ed98e5",
+        "procedure.getCloudAgentAccess": "f0e75dc2644302b5e17324da923d08447b84b461ef386aca439cd8f48df25419",
+        "procedure.getCloudAgentGithub": "ed825c99fb664e0711215ac8dbc0c55a20d8e02f2b7314b4f36f3856f7adb6f1",
+        "procedure.getCloudAgentOffer": "d3310ee4952e00eac54c45255d31f5187d305d4842c85394f2408ac18ab0234e",
+        "procedure.getCloudAgentSharing": "696cbfab225390766572f2d3d841ec21815893b9b169116c6ff742c77f38e13d",
+        "procedure.getConfig": "07c695497e2f3717a52f37fbf8bb69db446ca57ff28b9d2ec1ea7a24c9a379e6",
+        "procedure.getMe": "d43f0a9c2191e0adcb74b3e0d51568d079dbb5ea6da4df978fa7c431102c9ce8",
+        "procedure.getMyLearning": "aa85d8dc67fed0487ad63a8729e8c8ef783d156e3d7d2f75e6946d54c0b24e97",
+        "procedure.getMyMemorySettings": "13c90993a3ba6a7df295105297378a42b7593cadda5811e5f206939a9c13c5b1",
+        "procedure.getMySkill": "5500341883c8debaec978f32be409fde6ba2678601cbec5e83fcc67d0b75c753",
+        "procedure.getMyUsage": "349b8e5d97577e489320a264269488e90a9ff677e55b113f3f09109dfaff8385",
+        "procedure.getMyUsageBreakdown": "8e6362a370cf619933bde74f9c0cc3ca1bd50809ceae94e58c7fbaae7addcd56",
+        "procedure.getNotification": "dae438ef46908482dfbeffb7557f8e8a6697326cc60feeba62a7059aa7c72948",
+        "procedure.getNotificationSettings": "71b1fd7f540c016627edf29d0a2313e667d871ef2ec2edaee037e3368c84768e",
+        "procedure.getProject": "58763b3d30aa224bf5579a00f946307e5001bd256c72769b840e2601208db72b",
+        "procedure.getProjectAccess": "b5f21829f34c4f07c63738feec42d1b59b499041da0a122f6c4f8d2974e00276",
+        "procedure.getProjectPledge": "e029b132837b5ddffe254b4f6f9c7ba5e67b3872d2e87c0d48370e3581ef0d84",
+        "procedure.getProjectUsage": "e2e6d7cd55a316e19a09a153efc876876e2e8c939d3b114285e18c270d57a784",
+        "procedure.getPrompt": "b352161e40b9780c670dc27a89f6cacf5ea023e1459745220aa72585e5c92ef3",
+        "procedure.getRegistry": "62274599ee6610b9fd8f1a25132aacce07c4182739f4a4330a4beaed93bc62a3",
+        "procedure.getSchedule": "23030488786d8912c45ead4a2852a3b004f33b2aca9b49de0de5217e521021fc",
+        "procedure.getSharedThread": "8cd55fbeab55d1e3015035e14b515649d82e5aa2ff85c50a42a368d4a191539d",
+        "procedure.getSharedThreadHistory": "4aeef09d5a85b047a69c4dcd1db5d5962a0b2bf6340cfe2055b9bf1aedfe543f",
+        "procedure.getSkillMarketplaceItem": "edd3fd3397f841cdcd0c295cb43b5b950a885000a38225dccd1e9f1926543cc6",
+        "procedure.getTask": "b1d1c68b0c352e73cd207e16aac87e3c7fcc1c57d64532479a5520087ed2c200",
+        "procedure.getTeam": "b2a542c3c6d5b41cdc7e43b483c75fb173b02493f2b365c0242c262ad2e9852d",
+        "procedure.getThread": "162a5df3b3d0043edb0e9cb69b6744f1915390eb4ca416bccdc7ad34d42e14f4",
+        "procedure.getThreadHistory": "6c353eb28fc9363b3c6440d981de548515c345d96e456466870cd390983e27a4",
+        "procedure.getThreadNotifications": "91d6e5e18138211070aa2f1335d5b47474ede1de4171d5eba8bbde416b5852af",
+        "procedure.goOnInAccount": "0e4ab39d770d71b5526068c245bd22cc8200e653231cfe4310083f56a5500cf3",
+        "procedure.importThread": "d32b6a2386be8a93bee7f1e31fa62b96378e928ef3a0c6376c9e44aa3b6777d3",
+        "procedure.joinFile": "144d3e6f7f7756134b11f6d552d98b51c69fed117f2e46477151aa35aee96573",
+        "procedure.listAgents": "97badd2d924f20ad053f751c6e1fb24bb1fd35927f86a0f6e1fc6d680627488a",
+        "procedure.listAnswerRatings": "ee7b5dc7ada3570381ad133b3446a61e5357695d3c01b615e2494b49a90e4d61",
+        "procedure.listBlocks": "893c14c9ce790ec3fa5dd569c3187e3152c2894d6a85fe9e0d1a994e224bbeb2",
+        "procedure.listBranches": "084d839ab61a2250f6a2ea6fc990146e62fdd846d4851d5b91a645952d3aed4e",
+        "procedure.listCloudAgentInvitations": "1ef4b271fd4ffcbdd792d78ade6afc5b93ecfd16d87d7bc8526f9226b75f60b8",
+        "procedure.listComments": "a5aa7cedb81c033029ff343ae2a000e3c30e69e69c29b9602fce7114960f0970",
+        "procedure.listHookThreads": "13901e7c1ea29f1407fa25ad1288f0073a58cb45850d6dabb822b34f6f9d69f9",
+        "procedure.listInvitations": "97c16229c390c087ad4349ce6a96a7076bbe3e3aeb0519b3eec9569ca063d727",
+        "procedure.listKeyPledges": "63ab56ae3b2797581f67c5eeeb0e211ad77a551f60f49fa4e2384fe31b3395c7",
+        "procedure.listMyApiKeys": "66ed39a450b4883f374801cfb94f901e37fdf6d69ff1e415f695183dd82d119c",
+        "procedure.listMyCloudAgents": "da1874dbf7b484f7db778360d99d420572553696cb314d0c1a5359f7842a4d57",
+        "procedure.listMyDevices": "86b7ab705ca3ff5aba399ef29f24c306a9c1b6f24e8763c52260141298488d72",
+        "procedure.listMyFiles": "a118261ec85d6b360c3ad8fa3b3704850e32f849638d7484e10aea1eb381f07e",
+        "procedure.listMyLessonPlaces": "ef216b2dd33bc48af2b5b884ed1f94b662e196db864e07eca9b3dc5f7acd7d40",
+        "procedure.listMyLessons": "035c5b6ce722bfe46617b1ce19addbd0f2b0749153a3c87fe9b0c461877ca7b9",
+        "procedure.listMyLinks": "8e605f6b31f0959c1faf8e252f5db51b81b1edd87cfb584114ba9ce3e661de50",
+        "procedure.listMyMemories": "bf8869bb7418e1eea6e5af662b0e731f128215ad0c365ff382758bb9fb87e40a",
+        "procedure.listMyModelKeyProviders": "9d98927ac9814c6c3013db6cd2a21494d8af61efc809f3bb0bf04ab4a2dc1f77",
+        "procedure.listMySkills": "bc356e501062ecc943cb2b3883e0628637ec0223b0b68ed88aed5859940d895b",
+        "procedure.listPendingApprovals": "ccf4fc47461f1cf3a373e7d98a711c76c4a79c80cceca9c6574ba5738d7ad82a",
+        "procedure.listPins": "66c6fa3218d4d8f534047c81c509b21bb77020f7e130ab173d778df171654d31",
+        "procedure.listProfileAssignments": "d81a681ac8349b02e704be9f8f523f4e38a3069d0957c765bfcb50bc2e6345dd",
+        "procedure.listProjectAgents": "7f546204a1379017ff0cb3587c625129b791db59eebfefe9529ad37e33d63cfa",
+        "procedure.listProjectInvitations": "272f65df690f72a97bf8df6d2d251a40d51945e607169ffd37d873ad5677272b",
+        "procedure.listProjectPeople": "ab9d84124d49073f4fd93945348e68dfb9fc3dba29eeffcafeaac7a16dae626e",
+        "procedure.listProjectProposals": "d4b59b4f6979fb6c64c481f244fc9ba9cd8b9b8fdf2a6dcff9fe1a174fa0b8a5",
+        "procedure.listProjectThreads": "b1f19741f2e33fffa7e8db9afb1293b2b2a6c9d307c269cd5f36ba6e9cbee4b0",
+        "procedure.listProjects": "5cc1f4e82f5d9cc3d09041d651388e4a9eb38ddd7788f48187f071f905ed5633",
+        "procedure.listPrompts": "ce6c6c7b15417267974f832cfbcb0fedc9994ed44a329b78fd012ac256c95554",
+        "procedure.listSafetyStops": "2cc34e3f9607510cc5b5b7c6e962b18381c5948c82fdb2c77b89ab6668fe3823",
+        "procedure.listSchedules": "8c6b383856695b8e99ab5fd4d42878ae3d3686cf339f428e38005629d2a5c66d",
+        "procedure.listSharedCloudAgents": "834abb5b98b3da1dc423749dce966f2683c50d2848ec1d0285e5162a23a975bd",
+        "procedure.listSkillMarketplace": "5d43618d758c518fb86e88566c349b3342b46487cbe45de3ffba018548d54f24",
+        "procedure.listTasks": "0d4b4ed67c38fd0c87e4249d95250e13df876398e33378161b844c25a88cf8c6",
+        "procedure.listTeams": "45a731d830ad5094d60b60f62d1f4efa362d0ad57d9b8c0eb66278a7af7f615b",
+        "procedure.listThreadArtifacts": "ae777aaec2f48c21e063b52379847b1d3dc27b61ae88ce10c5623c732c143b8c",
+        "procedure.listThreadChanges": "484008c76c1d68e92b5ddae6f2df20377a692d962188a90a46dedcf0d0eecbc1",
+        "procedure.listThreads": "9924ecd9900c2b064d3b71ec335982504b263d88cc16495841b3411b2d861167",
+        "procedure.listToolServers": "f9a7348ae1a88a27c513a8612a65e840c085051c224311a5fa0766cce380a12c",
+        "procedure.listUserToolServerTools": "5116c2ee93252c102e5b87810ecdcf9865eeb6f56f88c5c252d4816e2d560084",
+        "procedure.listUserToolServers": "70ab11893a386b2ebfe8ed11fa3cbff54fc51e0adea7079c3b22d54e3120785b",
+        "procedure.offerProject": "549eba88efcde4c0661a67491eb37f40277d7f6f7a84075305ff73e20fd35091",
+        "procedure.offerUserTools": "3ce1c6a5b38494b995e2cf2d3f97b8863671b90343fab444c693ccc16817b435",
+        "procedure.openMainThread": "2236cbffecf2b26a73c45b3618e8fc4fd84d36a2c20b21a5f1a142bda77db33b",
+        "procedure.openProjectLine": "95e1c42bac9a82105cabf81c95913e816abf370e8c758775b7434be5a9378232",
+        "procedure.patchThread": "e5fa896b995db4d0563bfb82a454c1866127111044aae5ef545e28409c490e96",
+        "procedure.pinMessage": "3f84e4a7000080f5d1b4c28a68feb3f51a0043658179e55ef13816965d530abd",
+        "procedure.prepareUserTools": "137b17b4c557299a3471d7c81a9a26e93d88c1392a266dc8f03039c33d8465a6",
+        "procedure.previewProjectInvitation": "5d2fce2b1fce83c26a31e1ca6bb7cc2338e03ce8e3696cb4442069a4bdd485ed",
+        "procedure.putKeyPledge": "044ce8ef73e597ec4d496b640598bcbfcbb6c44b711bbfa01a414af5a13aec51",
+        "procedure.putMyLearning": "84ba1d1a190cf5aba8059e1ed9230b77cb33521adcd2e2ac6f1e3ab3c354e312",
+        "procedure.putMyMemorySettings": "6701ad840d9dba6224027752586dbc5c5b4e03d7c89fc9aa54112825439550d6",
+        "procedure.putNotificationSettings": "2457cc3fdd801d3b59fe90a6d978ff40f69f7dc7d45f91d47cce7874dae9fb82",
+        "procedure.putProjectPledge": "884aa99902aaf3e4612c75ff580f0c861239842f60eb246b7afd52216aa7c2c5",
+        "procedure.putThreadMemory": "07ba768dadc9c2961dc3f4331aac05218873581399e998392411b688e96db47a",
+        "procedure.putThreadNotifications": "300c71a6697813132bf8fcc996224f16f6c44b511bc17fe8b43866311a17e4ee",
+        "procedure.putThreadTools": "c5c825be4dcc6985ed7fa6ae692a8a9df11820293a2af26dd6966c10eaca70c0",
+        "procedure.rateAnswer": "ed59723b7e84c1d2f6b9b62afe94ef3f82c21183bc4d65ec9e543391e740721d",
+        "procedure.readArtifact": "8a73762523d82cf53d93962dc99b7d2d6781e45dc7944476aa1aa49f6bf9271f",
+        "procedure.readFile": "2ab467c7727e2cf0d781e1ef7d70393bd325187aa598d29fe2e81a43fd17e85a",
+        "procedure.readSharedArtifact": "6db17dbfad80a560fe965324d07533c87ecb7cfdf85cdad76b2c9ebfa3caa44d",
+        "procedure.redeemInvitation": "b09a93fc6230f1ecd05182721a0caf7408b2a0acee84b89f4dbca4eb24c242bc",
+        "procedure.registerDevice": "0b2a15a258db2b763558228b782611b30a65640e99ee9e91cfeb66926b79be9e",
+        "procedure.removeProjectAgent": "86fa9d88536969715d6e8f411ce86d0e429f9d1618e86f00273932ef31676b6e",
+        "procedure.removeProjectPerson": "816d0ff818dd9d9e8ef761d9d02e3f342f2d8e7f6ec7f1492047adc200c51978",
+        "procedure.removeTeamMember": "012c0b95439d79418d6ec5acb5a82beab05664bf526c0dccbcdc92e00d393e63",
+        "procedure.renderPrompt": "0ec3d070684471c4c89b8e7a1c9a62b1e3d77fa8cd000e4b1ac577a59d51d7e1",
+        "procedure.replaceMyFile": "87f36c7be392559aebf7514b002a6701f105d4555a7c8bcdcc4b7ec9b882a3e7",
         "procedure.replaceTeam": "b5b474ebcf7b53d91799fbb387ff849d1bb1eb02c54279e2616b49593777d743",
         "procedure.reportAnswer": "d0e62c0d6b9ef77d980391955f8954d0b1b0acacf42848a00c93daf4f99ab298",
         "procedure.resolveComment": "1a1acc750a0d84d352b23eb1cf01a53aacd9d175648fdbf4392a3747e5e7766e",

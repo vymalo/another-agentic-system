@@ -1,7 +1,7 @@
-//! `chat.cstack` is served as five modules (ADR 0125, amended 2026-12-19), and these tests keep them equal to it.
+//! `chat.cstack` is served as six modules (ADR 0125, amended 2026-12-19), and these tests keep them equal to it.
 //!
 //! One CrateStack schema generates one dispatcher with one stack frame that grows with its procedures, so the
-//! orchestrator serves `chat.cstack` as the five schemas of `schema/modules/`. A part is locked to its root, so the
+//! orchestrator serves `chat.cstack` as the six schemas of `schema/modules/`. A part is locked to its root, so the
 //! module files cannot share the parts of `chat.cstack`; they are copies, written from `chat.cstack` and its parts by
 //! `the_module_files_are_what_chat_gives` and never edited by hand:
 //!
@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use orch_rpc::Module;
 
 /// A module's parts, by the name of the file in `schema/chat/` (no extension).
-const PARTS: [(Module, &[&str]); 5] = [
+const PARTS: [(Module, &[&str]); 6] = [
     (
         Module::Conversation,
         &[
@@ -66,6 +66,7 @@ const PARTS: [(Module, &[&str]); 5] = [
         ],
     ),
     (Module::Projects, &["projects", "tasks", "own_tools"]),
+    (Module::Files, &["my_files"]),
 ];
 
 /// The most procedures one module may hold. A dispatcher's frame is about 6 KiB per procedure at `opt-level = 0`
@@ -244,21 +245,28 @@ fn the_module_files_are_what_chat_gives() {
             stale.push(path.as_str());
         }
     }
-    let on_disk: BTreeSet<String> = ["conversation", "collab", "agents", "identity", "projects"]
-        .iter()
-        .flat_map(|name| {
-            let dir = schema_dir().join("modules").join(name);
-            std::fs::read_dir(dir)
-                .into_iter()
-                .flatten()
-                .map(move |entry| {
-                    format!(
-                        "modules/{name}/{}",
-                        entry.unwrap().file_name().to_string_lossy()
-                    )
-                })
-        })
-        .collect();
+    let on_disk: BTreeSet<String> = [
+        "conversation",
+        "collab",
+        "agents",
+        "identity",
+        "projects",
+        "files",
+    ]
+    .iter()
+    .flat_map(|name| {
+        let dir = schema_dir().join("modules").join(name);
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .map(move |entry| {
+                format!(
+                    "modules/{name}/{}",
+                    entry.unwrap().file_name().to_string_lossy()
+                )
+            })
+    })
+    .collect();
     let extra: Vec<&String> = on_disk
         .iter()
         .filter(|path| !derived.contains_key(*path))
@@ -340,7 +348,7 @@ fn the_route_tables_name_the_procedures_of_their_schema() {
         .iter()
         .map(|route| route.name.to_owned())
         .collect();
-    assert_eq!(aggregate, chat, "CHAT is the five tables together");
+    assert_eq!(aggregate, chat, "CHAT is the six tables together");
     assert_eq!(
         orch_rpc::CHAT.len(),
         chat.len(),

@@ -143,6 +143,9 @@ struct Sidecar {
     size: u64,
     sha256: String,
     filename: Option<String>,
+    /// The hash of the file this one is a newer version of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replaces: Option<String>,
 }
 
 impl Sidecar {
@@ -152,6 +155,7 @@ impl Sidecar {
             size: meta.size,
             sha256: key.sha256_hex(),
             filename: meta.filename.clone(),
+            replaces: meta.replaces_hex(),
         }
     }
 
@@ -166,11 +170,18 @@ impl Sidecar {
                 "the meta file names another hash than its key".into(),
             ));
         }
+        let replaces = match &self.replaces {
+            Some(first) => Some(ArtifactMeta::hash_of_hex(first).ok_or_else(|| {
+                ArtifactError::Corrupt("the meta file names a file it replaces by no hash".into())
+            })?),
+            None => None,
+        };
         Ok(ArtifactMeta {
             media_type: self.media_type,
             size: self.size,
             sha256: *key.sha256(),
             filename: self.filename,
+            replaces,
         })
     }
 }

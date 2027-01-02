@@ -486,6 +486,83 @@ async fn a_deployment_with_no_store_says_so() {
     );
 }
 
+/// The routes of all files: list, replace, remove, each for the caller alone.
+#[tokio::test]
+async fn all_files_are_listed_replaced_and_removed_by_their_person_alone() {
+    let h = Harness::start(MIB as u64).await;
+    let (one, two) = (device_thread(), ThreadId(uuid::Uuid::from_u128(0xd2d2)));
+    let named = |name| match name {
+        "v1.txt" => Some("attachment; filename=\"v1.txt\""),
+        _ => Some("attachment; filename=\"v2.txt\""),
+    };
+    let hash = |answer: Resp| answer.json()["sha256"].as_str().unwrap().to_owned();
+    for thread in [one, two] {
+        h.upload(
+            thread,
+            Some("alice"),
+            None,
+            named("v1.txt"),
+            b"one".to_vec(),
+        )
+        .await;
+    }
+    let old = hash(
+        h.upload(one, Some("alice"), None, named("v1.txt"), b"one".to_vec())
+            .await,
+    );
+    let new = hash(
+        h.upload(one, Some("alice"), None, named("v2.txt"), b"two".to_vec())
+            .await,
+    );
+    let me = format!("{}/api/me/files", h.base);
+    let call = |method: reqwest::Method, url: String, who: &'static str| {
+        h.client.request(method, url).bearer_auth(who)
+    };
+
+    let page: Value = call(
+        reqwest::Method::GET,
+        format!("{me}?limit=1&query=V"),
+        "alice",
+    )
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+    assert_eq!(
+        (&page["total"], page["files"].as_array().unwrap().len()),
+        (&2.into(), 1)
+    );
+    assert!(page["nextCursor"].is_string());
+    let nobody = h.client.get(&me).send().await.unwrap();
+    assert_eq!(nobody.status(), 401);
+    let bobs: Value = call(reqwest::Method::GET, me.clone(), "bob")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(bobs["total"], 0);
+
+    let body = serde_json::json!({"threadId": one.to_string(), "sha256": new});
+    let replace = |who| call(reqwest::Method::POST, format!("{me}/{old}/replace"), who).json(&body);
+    assert_eq!(replace("bob").send().await.unwrap().status(), 404);
+    let file: Value = replace("alice").send().await.unwrap().json().await.unwrap();
+    assert_eq!(
+        (&file["sha256"], &file["chatCount"]),
+        (&new.clone().into(), &2.into())
+    );
+
+    let gone = call(reqwest::Method::DELETE, format!("{me}/{new}"), "alice")
+        .send()
+        .await
+        .unwrap();
+    assert!(gone.status().is_success());
+    assert!(h.files.is_empty());
+}
+
 /// The contract page the routes are built from, and its row in the index.
 #[test]
 fn the_contract_page_exists_and_is_indexed() {
@@ -502,6 +579,9 @@ fn the_contract_page_exists_and_is_indexed() {
         "readFile",
         "deleteFile",
         "deleteThreadFiles",
+        "listMyFiles",
+        "deleteMyFile",
+        "replaceMyFile",
         "10 MiB",
         "too_large",
         "fileId",

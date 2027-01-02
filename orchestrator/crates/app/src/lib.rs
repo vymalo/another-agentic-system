@@ -84,7 +84,9 @@ pub use app::{
 };
 pub use app::{
     AttachmentRefusal, JoinedFile, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView,
-    MAX_PARTS, MyLinks, PART_NAME, PartsOfFile, PersonFile, StoredAttachment,
+    MAX_PARTS, MY_FILE_CHATS, MY_FILES_MAX_PAGE, MY_FILES_PAGE, MY_FILES_SEARCHED, MyFile,
+    MyFileChat, MyFilesPage, MyFilesRequest, MyLinks, PART_NAME, PartsOfFile, PersonFile,
+    StoredAttachment,
 };
 pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,

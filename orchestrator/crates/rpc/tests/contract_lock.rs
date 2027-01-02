@@ -263,8 +263,8 @@ fn accepted_by_the_server(table: &[(&str, &[[u8; 32]])], op: &str, hex: &str) ->
 fn every_released_contract_is_still_accepted() {
     let mut refused = Vec::new();
     let mut checked = 0;
-    // the chat schema is served as five modules: a procedure is accepted by the module that holds it
-    let chat: [Accepted; 5] = [
+    // the chat schema is served as six modules: a procedure is accepted by the module that holds it
+    let chat: [Accepted; 6] = [
         (
             orch_rpc::conversation::ACCEPTED_CONTRACTS,
             orch_rpc::conversation::KEY_TABLES.len(),
@@ -284,6 +284,10 @@ fn every_released_contract_is_still_accepted() {
         (
             orch_rpc::projects::ACCEPTED_CONTRACTS,
             orch_rpc::projects::KEY_TABLES.len(),
+        ),
+        (
+            orch_rpc::files::ACCEPTED_CONTRACTS,
+            orch_rpc::files::KEY_TABLES.len(),
         ),
     ];
     let public: [Accepted; 1] = [(

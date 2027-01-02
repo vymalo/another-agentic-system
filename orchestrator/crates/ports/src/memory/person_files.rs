@@ -9,7 +9,9 @@ use jiff::Timestamp;
 use orch_cell::Cell;
 use orch_core::ThreadId;
 
-use crate::{AccountSegment, ArtifactError, ArtifactMeta, PersonFileKey, PersonFiles};
+use crate::{
+    AccountSegment, ArtifactError, ArtifactMeta, KeptPersonFile, PersonFileKey, PersonFiles,
+};
 
 #[derive(Debug, Clone)]
 struct Stored {
@@ -54,16 +56,12 @@ impl MemoryPersonFiles {
         at: Timestamp,
     ) -> Result<(), ArtifactError> {
         key.check(meta, &bytes)?;
-        self.objects.with(|state| {
-            state
-                .entry(key.clone())
-                .or_insert_with(|| Stored {
-                    meta: meta.clone(),
-                    bytes,
-                    kept_at: at,
-                })
-                .kept_at = at;
-        });
+        let stored = Stored {
+            meta: meta.clone(),
+            bytes,
+            kept_at: at,
+        };
+        self.objects.with(|state| state.insert(key.clone(), stored));
         Ok(())
     }
 
@@ -140,6 +138,26 @@ impl PersonFiles for MemoryPersonFiles {
                 .fold(0_u64, |sum, (_, stored)| {
                     sum.saturating_add(stored.meta.size)
                 })
+        }))
+    }
+
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<KeptPersonFile>, ArtifactError> {
+        Ok(self.objects.with(|state| {
+            state
+                .iter()
+                .filter(|(key, _)| {
+                    key.account() == account && thread.is_none_or(|thread| key.thread() == thread)
+                })
+                .map(|(key, stored)| KeptPersonFile {
+                    key: key.clone(),
+                    size: stored.meta.size,
+                    kept_at: Some(stored.kept_at),
+                })
+                .collect()
         }))
     }
 

@@ -271,7 +271,8 @@ pub use pending::{
     PendingAuthorizations, PendingTarget, StateDigest,
 };
 pub use person_files::{
-    AccountSegment, FileId, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
+    AccountSegment, FileId, KeptPersonFile, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey,
+    PersonFiles,
 };
 pub use person_roles::{
     MAX_PERSON_ROLE_BYTES, MAX_PERSON_ROLES, PersonRoles, PersonRolesError, SeenRoles,

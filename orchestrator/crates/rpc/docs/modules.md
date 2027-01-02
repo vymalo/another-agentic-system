@@ -1,6 +1,6 @@
-# The chat schema as five modules
+# The chat schema as six modules
 
-A CrateStack schema generates one dispatcher whose stack frame grows with its procedures. `chat.cstack` is therefore served as five schemas, each with its own router (ADR 0125, amended 2026-12-19).
+A CrateStack schema generates one dispatcher whose stack frame grows with its procedures. `chat.cstack` is therefore served as six schemas, each with its own router (ADR 0125, amended 2026-12-19).
 
 | Module | Procedures |
 |---|---|
@@ -9,6 +9,7 @@ A CrateStack schema generates one dispatcher whose stack frame grows with its pr
 | `agents` | agents, tool servers, cloud agents, schedules |
 | `identity` | the caller, account, sign-up, blocks, API keys, links, memories, model keys |
 | `projects` | shared projects: people, chats, agents, the pledge |
+| `files` | all the files a person uploaded |
 
 `chat.cstack` stays the whole API. The web client and `orch-sdk` generate from it, so their paths and types do not change.
 

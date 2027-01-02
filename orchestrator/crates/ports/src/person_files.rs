@@ -283,6 +283,17 @@ impl FromStr for PersonFileKey {
     }
 }
 
+/// One file of a listing ([`PersonFiles::list_account`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptPersonFile {
+    /// Its key.
+    pub key: PersonFileKey,
+    /// The size of its content in bytes.
+    pub size: u64,
+    /// When it was last put or copied; `None` when the store cannot tell.
+    pub kept_at: Option<jiff::Timestamp>,
+}
+
 /// Where the files a person attaches to messages are kept.
 ///
 /// An implementation keeps them durably, never reads or writes outside its own root, never puts a
@@ -294,7 +305,7 @@ pub trait PersonFiles: Send + Sync + 'static {
     /// Keeps `bytes` under `key`, with `meta` beside them.
     ///
     /// **Idempotent by content**: a file that is already there is the same file, and putting it
-    /// again succeeds and changes only its age, which starts again
+    /// again succeeds and changes only its meta, which becomes the one given, and its age, which starts again
     /// ([`list_older`](Self::list_older)): a device that still uses a file it sent long ago sends
     /// it again. Concurrent puts of one key all succeed and leave one whole object. When this returns `Ok` the file is durable and `get` finds it.
     ///
@@ -383,6 +394,18 @@ pub trait PersonFiles: Send + Sync + 'static {
         account: &AccountSegment,
     ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
 
+    /// The files `account` keeps, in `thread` alone when one is given, in key order: each with its size and when it was
+    /// last put or copied. A name that is not a key is left out. Empty for an account with no file; another account's
+    /// files are never in it.
+    ///
+    /// # Errors
+    /// [`ArtifactError`] when the store cannot be reached. Never an empty or a partial list for a failure.
+    fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> impl Future<Output = Result<Vec<KeptPersonFile>, ArtifactError>> + Send;
+
     /// The files of every account that were last kept **before** `before`, in key order, strictly after the key `after`
     /// (from the start when `None`), at most `limit` of them: what the orphan sweep reads (`retention.orphanFilesDays`).
     ///
@@ -448,6 +471,14 @@ impl PersonFiles for NoPersonFiles {
     }
 
     async fn account_bytes(&self, _account: &AccountSegment) -> Result<u64, ArtifactError> {
+        Err(ArtifactError::NotConfigured)
+    }
+
+    async fn list_account(
+        &self,
+        _account: &AccountSegment,
+        _thread: Option<ThreadId>,
+    ) -> Result<Vec<KeptPersonFile>, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 

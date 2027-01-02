@@ -52,7 +52,8 @@ const TOPICS = [
   ["sharing", "Sharing", null, ["chat/sharing.cstack"]],
   ["agui", "Running an agent (AG-UI)", null, ["chat/agui.cstack"]],
   ["export-and-artifacts", "Export and artifacts", null, [["chat/files.cstack", ["exportThread", "listThreadArtifacts", "readArtifact", "readSharedArtifact"]]]],
-  ["files", "Files and imports", null, [["chat/files.cstack", ["uploadAttachment", "importThread", "uploadFile", "joinFile", "readFile", "deleteFile", "deleteThreadFiles"]]]],
+  ["files", "Files and imports", "More: [all files of a person](files-all.md).", [["chat/files.cstack", ["uploadAttachment", "importThread", "uploadFile", "joinFile", "readFile", "deleteFile", "deleteThreadFiles"]]]],
+  ["files-all", "All files of a person", "Every file a person uploaded, whatever the chat: [the contract](../files/all-files.md).", ["chat/my_files.cstack"]],
   ["public", "Without sign-in", null, ["public.cstack"]],
 ];
 
@@ -253,6 +254,9 @@ const WHAT = {
   readFile: "Streams one of the person's own files.",
   deleteFile: "Deletes one of the person's own files.",
   deleteThreadFiles: "Deletes every file the person put in a thread.",
+  listMyFiles: "Lists the files the person uploaded in all their chats, newest first, by page.",
+  deleteMyFile: "Deletes a file in every chat that holds it.",
+  replaceMyFile: "Puts a newer version in the place of a file, in every chat that holds it.",
   readPublicSharedArtifact: "Streams a file of a thread shared with a public link, or says `file_erased` when the age sweep removed it.",
   getPublicAuth: "Reads where a browser signs in: issuer, client id and scope.",
   getPublicSharedThread: "Reads a thread shared with a public link.",
@@ -292,6 +296,7 @@ const GROUPS = {
   "chat/approvals.cstack": ["Tool approvals", "Answering a tool call the agent holds, and listing the calls that wait; see [approvals (v1)](../approvals-v1.md)."],
   "chat/sharing.cstack": ["Sharing", "Sharing a thread by a link that can be revoked, and reading a thread shared with you."],
   "chat/agui.cstack": ["AG-UI", "Running an agent, following a thread live, its history and an agent's capabilities."],
+  "chat/my_files.cstack": ["All files", "Every file a person uploaded, whatever the chat."],
   "chat/files.cstack": ["Files", "The export, the files an agent handed over, and a person's own files. A file leaves as `FileFrame` and comes in as `Bytes`."],
   "public.cstack": ["Without sign-in", "Called at `/public/rpc/procedure.<name>`, with no identity."],
 };
@@ -405,7 +410,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && slug !== "shared-agents-accounts" && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "tool-servers-own" && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && slug !== "shared-agents-accounts" && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "tool-servers-own" && slug !== "api-keys-for-chats" && slug !== "thread-changes" && slug !== "files-all").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

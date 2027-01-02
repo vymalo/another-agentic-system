@@ -59,6 +59,7 @@ mod links;
 mod memory;
 mod metrics;
 mod model_keys;
+mod my_files;
 mod my_skills;
 mod oauth;
 mod problem;
@@ -1019,6 +1020,13 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/files/{thread_id}/{sha256}",
             get(files::read_file::<P>).delete(files::delete_file::<P>),
+        )
+        // All files the person uploaded, whatever the chat.
+        .route("/api/me/files", get(my_files::list::<P>))
+        .route("/api/me/files/{sha256}", delete(my_files::remove::<P>))
+        .route(
+            "/api/me/files/{sha256}/replace",
+            post(my_files::replace::<P>),
         )
         .with_state(state.clone())
         .merge(

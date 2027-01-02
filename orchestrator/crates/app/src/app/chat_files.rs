@@ -158,8 +158,9 @@ fn named(event: Event) -> Vec<ChatFile> {
 }
 
 impl<P: Ports> App<P> {
-    /// The files that the messages and the artifacts of `thread` name. Two bounded reads of the log, and none of a store
-    /// of files: one that was erased since is still listed, and [`read_chat_file`](Self::read_chat_file) says so.
+    /// The files that the messages and the artifacts of `thread` name. Two bounded reads of the log, and, when a person sent
+    /// a file, one of the store: a file that the person replaced is listed as its newer version. One that was erased since is
+    /// still listed, and [`read_chat_file`](Self::read_chat_file) says so.
     ///
     /// For callers inside the orchestrator: there is no check of a person.
     ///
@@ -182,7 +183,33 @@ impl<P: Ports> App<P> {
         files.sort_by_key(|file| std::cmp::Reverse(file.seq));
         let mut seen = BTreeSet::new();
         files.retain(|file| seen.insert((file.by, file.sha256.clone(), file.filename.clone())));
+        if files.iter().any(|file| file.by == ChatFileBy::Person) {
+            self.show_newer_versions(thread, &mut files).await;
+        }
         Ok(ChatFiles { files, truncated })
+    }
+
+    /// Puts the newer version in the place of each file that its person replaced. With a store that is away the files stay as
+    /// the log names them.
+    async fn show_newer_versions(&self, thread: &ThreadRecord, files: &mut Vec<ChatFile>) {
+        let newer = match self.newer_versions(&thread.owner, thread.id, None).await {
+            Ok(newer) => newer,
+            Err(error) => {
+                tracing::warn!(thread = %thread.id, %error, "the newer versions of a chat's files could not be read");
+                return;
+            }
+        };
+        for file in files.iter_mut().filter(|f| f.by == ChatFileBy::Person) {
+            // the newest comes first
+            if let Some(newer) = newer.iter().find(|newer| newer.first == file.sha256) {
+                file.sha256 = newer.id.sha256_hex();
+                file.size = newer.meta.size;
+                file.media_type.clone_from(&newer.meta.media_type);
+                file.filename.clone_from(&newer.meta.filename);
+            }
+        }
+        let mut seen = BTreeSet::new();
+        files.retain(|file| seen.insert((file.by, file.sha256.clone(), file.filename.clone())));
     }
 
     /// The bytes of `file` of `thread`. `None` for one that is not there any more, that is larger than `max` bytes, or

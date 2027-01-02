@@ -1,0 +1,59 @@
+part of "../chat.cstack"
+
+// All the files a person uploaded, whatever the chat. A module of its own (`orch_rpc::Module::Files`): the others are full.
+
+/// A chat that holds a file. `title` is absent for a chat the orchestrator does not hold (a device's own) and
+/// `temporary` is true for a private chat.
+type MyFileChat {
+  threadId Uuid
+  title String?
+  temporary Boolean
+}
+
+/// One file of the person: one content, in every chat that holds it. `keptAt` is when it was last uploaded or copied.
+/// `chats` holds at most 20, the newest first; `chatCount` counts them all.
+type MyFile {
+  sha256 String
+  size Int
+  mediaType String
+  filename String?
+  keptAt DateTime?
+  chats MyFileChat[]
+  chatCount Int
+}
+
+/// One page of the person's files. `total` counts all files, or those that match `query`. `totalBytes` counts a file in
+/// each chat that holds it, as the storage limit does. `truncated` is true when a search left older files out.
+type MyFiles {
+  files MyFile[]
+  nextCursor String?
+  total Int
+  totalBytes Int
+  truncated Boolean
+}
+
+// GET /api/me/files[?query=&cursor=&limit=]: all files the person uploaded, in any chat of their own, newest first. The
+// permission `thread.read`; 403 for an API key. `query` is part of a name, in any case, at most 200 characters, and looks at
+// the 1,000 newest files. `limit` is 1 to 100 (30 when absent). `cursor` is the `nextCursor` of the page before, with the
+// same `query`. The files of a project's chats belong to the project and are not here.
+procedure listMyFiles(query: String?, cursor: String?, limit: Int?): MyFiles
+  @allow(auth() != null)
+  @no_share
+
+// DELETE /api/me/files/{sha256} (204): the file goes out of every chat of the person, with the text that was read from it.
+// The permission `thread.write`; 403 for an API key. 503 when a part of it could not be removed: ask again.
+mutation procedure deleteMyFile(sha256: String): NoContent
+  @allow(auth() != null)
+
+/// The newer version of a file: the hash `uploadFile` or `joinFile` answered, and the thread it was uploaded to.
+type MyFileReplacement {
+  threadId Uuid
+  sha256 String
+}
+
+// POST /api/me/files/{sha256}/replace: puts the newer version in the place of the file in every chat that holds it, and
+// answers it. The next message of each chat tells its agent. The permission `thread.write`; 403 for an API key. 404 when
+// either file is not the person's, 400 for the same file, 422 when one is a picture and the other a document, say.
+mutation procedure replaceMyFile(sha256: String, body: MyFileReplacement): MyFile
+  @allow(auth() != null)
+  @no_share

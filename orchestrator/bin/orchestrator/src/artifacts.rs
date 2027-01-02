@@ -16,8 +16,8 @@ use orch_app::DownloadMode;
 use orch_core::{Classify as _, ErrorClass, ThreadId};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore,
-    ByteStream, NoArtifacts, NoPersonFiles, PersonFileKey, PersonFiles, PresignedGet, PresignedPut,
-    ResponseOverrides,
+    ByteStream, KeptPersonFile, NoArtifacts, NoPersonFiles, PersonFileKey, PersonFiles,
+    PresignedGet, PresignedPut, ResponseOverrides,
 };
 use secrecy::SecretString;
 
@@ -570,6 +570,20 @@ impl PersonFiles for ConfiguredFiles {
             ConfiguredFiles::Fs(fs) => fs.account_bytes(account).await,
             #[cfg(feature = "artifacts-s3")]
             ConfiguredFiles::S3(s3) => s3.account_bytes(account).await,
+        }
+    }
+
+    async fn list_account(
+        &self,
+        account: &AccountSegment,
+        thread: Option<ThreadId>,
+    ) -> Result<Vec<KeptPersonFile>, ArtifactError> {
+        match self {
+            ConfiguredFiles::Off(off) => off.list_account(account, thread).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredFiles::Fs(fs) => fs.list_account(account, thread).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredFiles::S3(s3) => s3.list_account(account, thread).await,
         }
     }
 

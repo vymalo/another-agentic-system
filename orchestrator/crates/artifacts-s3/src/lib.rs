@@ -74,6 +74,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 const META_SHA256: &str = "sha256";
 /// The user metadata key of the file name (percent-encoded).
 const META_FILENAME: &str = "filename";
+/// The user metadata key of the hash of the file this one is a newer version of.
+const META_REPLACES: &str = "replaces";
 /// The header that asks a `GET` or `HEAD` to say the object's checksum.
 const CHECKSUM_MODE: &str = "x-amz-checksum-mode";
 /// The header that carries the SHA-256 of a `PUT`'s body, base64, and says it on a `HEAD`.
@@ -416,11 +418,19 @@ fn meta_of_object(
         ),
         None => None,
     };
+    let replaces = match metadata(META_REPLACES) {
+        Some(hash) => Some(
+            ArtifactMeta::hash_of_hex(&hash)
+                .ok_or_else(|| corrupt("the object names a file it replaces by no hash"))?,
+        ),
+        None => None,
+    };
     Ok(ArtifactMeta {
         media_type,
         size,
         sha256: *sha256,
         filename,
+        replaces,
     })
 }
 
@@ -436,6 +446,9 @@ fn attributes_of(meta: &ArtifactMeta, sha256_hex: String) -> Attributes {
                 .to_string()
                 .into(),
         );
+    }
+    if let Some(first) = meta.replaces_hex() {
+        attributes.insert(Attribute::Metadata(META_REPLACES.into()), first.into());
     }
     attributes
 }

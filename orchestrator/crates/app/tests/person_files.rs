@@ -544,6 +544,29 @@ async fn a_fork_copies_the_files_its_copied_messages_name() {
         app.read_person_file(&alice, fork, &unused.sha256).await,
         Err(AppError::NotFound)
     ));
+    // a file that was replaced goes along as its newer version
+    let newer = app
+        .store_person_file(&alice, t.id, Some("n2.txt"), None, b"newer notes")
+        .await
+        .unwrap();
+    app.replace_my_file(&alice, &kept.sha256, newer.id)
+        .await
+        .unwrap();
+    let at = ForkAt::AfterTurn {
+        seq: last,
+        first: None,
+    };
+    let request = ForkRequest {
+        at,
+        target: None,
+        id: None,
+    };
+    let later = app.fork_thread(&alice, t.id, request).await.unwrap();
+    app.read_person_file(&alice, later.thread.id, &newer.sha256)
+        .await
+        .unwrap();
+    // the first fork had the older one and has the newer one now
+    let kept = newer;
     // and deleting the parent leaves the fork's file
     quiet_thread(&w, t.id).await;
     app.delete_thread(&alice, t.id).await.unwrap();
